@@ -1,5 +1,7 @@
 # Vision-Guided Autonomous Gate Navigation
 
+[![tests](https://github.com/hu090301-sys/vision-guided-gate-navigation/actions/workflows/test.yml/badge.svg)](https://github.com/hu090301-sys/vision-guided-gate-navigation/actions/workflows/test.yml)
+
 基于视觉伺服的四旋翼自主过环系统 —— 从感知到执行的完整嵌入式闭环。
 
 > 平台：Holybro Kakute H7 V1.5 (STM32H7) · ArduPilot Copter · Mission Planner · MAVLink
