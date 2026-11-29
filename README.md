@@ -5,6 +5,12 @@
 > 平台：Holybro Kakute H7 V1.5 (STM32H7) · ArduPilot Copter · Mission Planner · MAVLink
 > 用途：ECE 申请项目 / 自主无人机导航学习
 
+![演示：环检测 + PnP 位姿 + 四状态导航 + 速度指令](docs/demo.gif)
+
+*演示动图由真实算法管线逐帧生成（`scripts/make_demo.py`）：绿色椭圆为检测结果，
+底部为实时速度指令与估计距离。为保证短片内走完四状态，演示时放宽了穿越距离阈值；
+实际参数见 `config/gate_config.yaml`。*
+
 ---
 
 ## 系统架构
@@ -138,6 +144,8 @@ python scripts/run_navigation.py --source camera --link serial --camera-index 0
 | `control/state_machine.py` | SEARCH/APPROACH/ALIGN/TRAVERSE 四状态导航 |
 | `communication/mavlink_bridge.py` | pymavlink 连接、心跳保护、GUIDED 切换、速度指令下发 |
 | `scripts/run_navigation.py` | 主循环，命令行切换数据源与链路模式 |
+| `scripts/make_demo.py` | 调用真实管线生成 README 顶部的演示 GIF |
+| `scripts/generate_test_gate.py` | 生成合成测试图与视频 |
 
 ---
 
