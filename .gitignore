@@ -7,6 +7,7 @@ venv/
 env/
 logs/
 data/*.mp4
+tests/gate_test.jpg
 *.log
 .DS_Store
 Thumbs.db
