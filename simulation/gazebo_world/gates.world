@@ -1,0 +1,54 @@
+<?xml version="1.0" ?>
+<!--
+  Gazebo 场景：三个橙色圆环沿 +X 方向依次排开，供视觉过环仿真。
+  在 ArduPilot SITL 中用 `sim_vehicle.py --world gates.world` 加载。
+-->
+<sdf version="1.6">
+  <world name="gate_world">
+    <include>
+      <uri>model://sun</uri>
+    </include>
+    <include>
+      <uri>model://ground_plane</uri>
+    </include>
+
+    <!-- 环 1：原点前方 5m -->
+    <model name="gate_1">
+      <pose>5 0 1.0 0 0 0</pose>
+      <link name="link">
+        <visual name="visual">
+          <geometry><torus><radius>0.50</radius><tube>0.04</tube></torus></geometry>
+          <material><script><uri>file://media/materials/scripts/gazebo.material</uri>
+            <name>Gazebo/Orange</name></script></material>
+        </visual>
+        <collision name="collision">
+          <geometry><torus><radius>0.50</radius><tube>0.04</tube></torus></geometry>
+        </collision>
+      </link>
+    </model>
+
+    <!-- 环 2：前方 10m，偏右 1m -->
+    <model name="gate_2">
+      <pose>10 1.0 1.0 0 0 0.2</pose>
+      <link name="link">
+        <visual name="visual">
+          <geometry><torus><radius>0.50</radius><tube>0.04</tube></torus></geometry>
+          <material><script><uri>file://media/materials/scripts/gazebo.material</uri>
+            <name>Gazebo/Orange</name></script></material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- 环 3：前方 15m，偏左 1m -->
+    <model name="gate_3">
+      <pose>15 -1.0 1.0 0 0 -0.2</pose>
+      <link name="link">
+        <visual name="visual">
+          <geometry><torus><radius>0.50</radius><tube>0.04</tube></torus></geometry>
+          <material><script><uri>file://media/materials/scripts/gazebo.material</uri>
+            <name>Gazebo/Orange</name></script></material>
+        </visual>
+      </link>
+    </model>
+  </world>
+</sdf>

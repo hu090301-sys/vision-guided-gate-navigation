@@ -1,0 +1,12 @@
+# 感知
+opencv-python>=4.9.0
+numpy>=1.26.0
+
+# 通讯
+pymavlink>=2.4.40
+
+# 配置
+PyYAML>=6.0.1
+
+# 测试
+pytest>=8.0.0

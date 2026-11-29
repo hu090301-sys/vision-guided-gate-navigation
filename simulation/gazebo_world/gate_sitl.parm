@@ -1,0 +1,21 @@
+# ArduPilot SITL 参数覆盖：为视觉导航准备
+# 通过 sim_vehicle.py --add-param-file 加载
+
+# 定高模式相关（气压计）
+AHRS_GPS_GAIN,0              # 仿真中禁用 GPS 辅助，突出气压计定高
+GPS_TYPE,0                   # 无 GPS
+
+# GUIDED 模式速度控制限幅
+WPNAV_SPEED,200              # cm/s，对应 config 中 max_speed_xy=2.0 m/s
+WPNAV_SPEED_UP,100
+WPNAV_SPEED_DN,80
+WPNAV_ACCEL,100              # cm/s²
+
+# 电调/电机（真机调试时注释掉仿真专用项）
+# SERVO1_REVERSED,0
+# SERVO2_REVERSED,1           # 您已修正的 2/4 号电机转向
+# SERVO4_REVERSED,1
+
+# 失效保护
+FS_GCS_ENABL,1               # 地面站失联保护
+BATT_FS_LOW_ACT,2            # 低电量返航/降落

@@ -1,0 +1,104 @@
+# ============================================================
+# 无人机自主过环 —— 全局配置
+# 真机与 SITL 共用同一份配置，切换只改 link.mode
+# ============================================================
+
+# ---------------- 环检测 ----------------
+detection:
+  # 目标环颜色（HSV）。默认亮橙色，赛事常用色。
+  # OpenCV HSV 范围：H 0-179, S 0-255, V 0-255
+  hsv_lower: [5, 120, 120]
+  hsv_upper: [35, 255, 255]
+  # 若换蓝色环，改为：lower [90, 100, 100] / upper [130, 255, 255]
+
+  # 形态学核大小
+  morph_kernel: 5
+
+  # 轮廓筛选：面积下限（像素），圆度阈值（4πA/P²，越接近 1 越圆）
+  min_contour_area: 300
+  min_circularity: 0.65
+
+  # 椭圆拟合结果的最小短轴（像素），过滤细长噪声
+  min_minor_axis: 10.0
+
+  # 帧缩放（0-1），<1 可提速；检测坐标会自动还原到原分辨率
+  frame_scale: 1.0
+
+# ---------------- 环的几何尺寸 ----------------
+gate:
+  # 环的实际外径半径（米）—— PnP 的已知尺寸，务必量准
+  radius_m: 0.50
+  # 环平面法向量的先验朝向（用于消解 PnP 的二义性）
+  # 'forward' 表示环面大致垂直于机体前方
+  plane_normal_hint: [0.0, 0.0, 1.0]
+
+# ---------------- 相机 ----------------
+camera:
+  # 图像分辨率（与摄像头实际输出一致）
+  width: 640
+  height: 480
+  fps: 30
+
+  # 内参矩阵 [fx, 0, cx; 0, fy, cy; 0, 0, 1]
+  # 下面是 640x480 典型值，请用 OpenCV 棋盘格标定后替换
+  fx: 554.26
+  fy: 554.26
+  cx: 320.0
+  cy: 240.0
+
+  # 畸变系数 (k1,k2,p1,p2,k3)，已标定则填，未标定填 0
+  distortion: [0.0, 0.0, 0.0, 0.0, 0.0]
+
+  # 相机在机体坐标系下的安装位置（米，前右下 / FRD）
+  # 例如相机装在机头前方 0.05m、上方 0.02m
+  cam_offset_body: [0.05, 0.0, -0.02]
+
+  # 相机光轴相对机体朝下的俯仰角（弧度，正为向下）
+  cam_pitch_down_rad: 0.0
+
+# ---------------- 视觉伺服控制器 ----------------
+control:
+  rate_hz: 20          # 机载控制频率
+  kp_xy: 0.9           # 横向/前向位置比例增益
+  kp_z: 0.8            # 高度比例增益
+  kp_yaw: 1.2          # 偏航比例增益
+  max_speed_xy: 1.5    # 水平速度上限 m/s
+  max_speed_z: 0.8     # 垂直速度上限 m/s
+  max_yaw_rate: 1.0    # 偏航角速度上限 rad/s
+  deadband_m: 0.05     # 位置死区，避免抖动
+  # 期望悬停点：环心正前方该距离（米）
+  standoff_m: 0.8
+
+# ---------------- 状态机 ----------------
+state_machine:
+  search_yaw_rate: 0.6       # SEARCH 状态偏航扫描速度 rad/s
+  search_timeout_s: 12.0     # 找不到环则超时
+  lost_target_grace_s: 1.5   # 目标丢失宽限期，防止瞬时误判
+  approach_dist_m: 3.0       # 大于此距离进入 APPROACH
+  align_dist_m: 1.2          # 小于此距离进入 ALIGN
+  traverse_dist_m: 0.35      # 小于此距离进入 TRAVERSE
+  traverse_duration_s: 1.2   # TRAVERSE 持续时间
+  total_timeout_s: 120.0     # 整体任务超时
+
+# ---------------- MAVLink 通讯 ----------------
+link:
+  # sitl = UDP 连接仿真器；serial = 串口连接真机
+  mode: sitl
+  # SITL 模式：ArduPilot 默认 UDP 输出端口 14550
+  sitl_endpoint: "udp:127.0.0.1:14550"
+  # 串口模式：树莓派上通常是 /dev/ttyAMA0 或 /dev/ttyUSB0
+  serial_port: "/dev/ttyAMA0"
+  baud: 115200
+  # MAVLink 心跳超时（秒），超时视为失联
+  heartbeat_timeout_s: 3.0
+  # 目标系统 ID（ArduPilot 通常为 1）
+  target_system: 1
+  target_component: 1
+
+# ---------------- 运行 ----------------
+runtime:
+  # 'camera' 用真实摄像头；'video' 用视频文件回放；'synthetic' 用合成画面自检
+  source: synthetic
+  video_path: "data/test_gate.mp4"
+  show_display: true
+  log_dir: "logs"
