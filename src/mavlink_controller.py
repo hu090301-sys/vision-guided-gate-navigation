@@ -61,6 +61,11 @@ class MavlinkController:
         self.telemetry.rel_alt_m = 0.0
         return True
 
+    def disarm(self) -> bool:
+        self.commands.append(("disarm",))
+        self.telemetry.armed = False
+        return True
+
     def send_velocity_body(self, vx: float, vy: float, vz: float,
                            vyaw: float) -> bool:
         cmd = (float(vx), float(vy), float(vz), float(vyaw))

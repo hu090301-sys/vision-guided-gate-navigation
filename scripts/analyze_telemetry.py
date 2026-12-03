@@ -61,6 +61,9 @@ def read_tlog(path: Path):
             off += 6 + ln + 2
         elif magic == 0xFD:        # MAVLink2: magic len ... msgid3 + payload + crc [+sig]
             ln = data[off + 1]
+            # MAVLink2 对 0 字节载荷用 255 表示（字节截断规则）
+            if ln == 255:
+                ln = 0
             incompat = data[off + 2]
             # 签名位（0x01）置位时额外 13 字节
             sig = 13 if (incompat & 0x01) else 0
@@ -75,21 +78,34 @@ def read_tlog(path: Path):
 
 
 def parse_messages(path: Path):
-    """把 tlog 解析成 MAVLink 消息列表（带绝对时间戳）。"""
+    """把 tlog 解析成 MAVLink 消息列表（带绝对时间戳）。
+
+    时间戳直接取 pymavlink 为每条报文记录的 `_timestamp`，也就是 tlog 帧头里的时间。
+    不再"自己按字节解析一遍、再按下标与解析结果配对"：两边只要对一条坏帧的
+    处理不同，后面所有时间戳就整体错位，而这种错位从图上是看不出来的。
+
+    注意单位：pymavlink 的 `_timestamp` 是**秒**（浮点），本模块全文按**微秒**
+    处理（与 tlog 帧头的 usec 一致），所以在这里统一换算成微秒再返回。
+    单位搞错不会报错，只会让"时长"变成 0.0、状态事件漂到一小时开外。
+
+    用 mavlogfile 直接打开文件，而不是 mavlink_connection()：后者按字符串猜类型，
+    文件名不带 .tlog/.bin/.log 后缀时会被当成串口或网络地址去连。
+    """
     from pymavlink import mavutil
 
-    conn = mavutil.mavlink_connection(str(path))
+    conn = mavutil.mavlogfile(str(path), robust_parsing=True)
     out = []
-    # mavlogfile 自己会解析时间戳，这里同时要原始时间用于对齐
-    stamps = [ts for ts, _ in read_tlog(path)]
-    i = 0
-    while True:
-        msg = conn.recv_match(blocking=False)
-        if msg is None:
-            break
-        ts = stamps[i] if i < len(stamps) else 0
-        i += 1
-        out.append((ts, msg))
+    try:
+        while True:
+            msg = conn.recv_match(blocking=False)
+            if msg is None:
+                break
+            if msg.get_type() == "BAD_DATA":
+                continue
+            ts_s = getattr(msg, "_timestamp", 0) or 0
+            out.append((int(round(ts_s * 1.0e6)), msg))
+    finally:
+        conn.close()
     return out
 
 
@@ -137,12 +153,20 @@ def analyse(tlog: Path, mission_log: Path | None) -> dict:
             vel.append((msg.vx, msg.vy, msg.vz, msg.yaw_rate))
             vel_ts.append(t)
 
+    # 两个时长口径不同，各有用处，必须分开命名——曾经它们共用一个名字，
+    # 两份文档各引用一个，看起来就像数字对不上。
+    #   duration_s       图上时间轴的总长：t=0（见上）到末帧
+    #   telemetry_span_s  遥测首帧到末帧，只反映链路本身
     dur = msgs[-1][0] / 1.0e6 - t0
+    span = msgs[-1][0] / 1.0e6 - msgs[0][0] / 1.0e6
     arm_attempts = sum(1 for _, c, _ in cmds if c == 400)
 
     metrics: dict = {
-        "source": str(tlog),
+        # as_posix：报告与 metrics.json 里只出现正斜杠，Windows 上跑出来的
+        # 文件不能带着反斜杠路径进仓库
+        "source": tlog.as_posix(),
         "duration_s": round(dur, 2),
+        "telemetry_span_s": round(span, 2),
         "total_messages": sum(counts.values()),
         "message_types": dict(counts.most_common()),
         "commands": [
@@ -271,13 +295,21 @@ def plot(result: dict, out_dir: Path) -> list[Path]:
     return written
 
 
+def write_text(path: Path, text: str) -> None:
+    """以 LF 写文本。否则 Windows 上 write_text 会写出 CRLF，同一份遥测在
+    两个平台生成的报告就不是同一串字节。"""
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(text)
+
+
 def write_report(result: dict, out_dir: Path) -> Path:
     m = result["metrics"]
     lines = [
         "# 遥测量化结果",
         "",
         f"- 来源：`{m['source']}`",
-        f"- 时长：**{m['duration_s']} s**，报文 **{m['total_messages']}** 条",
+        f"- 时间轴时长：**{m['duration_s']} s**（从任务首个事件与遥测首帧中更早者起算）",
+        f"- 遥测跨度：**{m['telemetry_span_s']} s**（遥测首帧到末帧），报文 **{m['total_messages']}** 条",
         f"- 速度设定点：**{m['velocity_setpoints']}** 条",
         f"- 解锁尝试：**{m['arm_attempts']}** 次（含陀螺稳定期的拒绝重试）",
     ]
@@ -304,7 +336,7 @@ def write_report(result: dict, out_dir: Path) -> Path:
               "![altitude](altitude.png)", "",
               "![velocity](velocity.png)", ""]
     p = out_dir / "report.md"
-    p.write_text("\n".join(lines), encoding="utf-8")
+    write_text(p, "\n".join(lines))
     return p
 
 
@@ -319,8 +351,8 @@ def main(argv: list[str] | None = None) -> int:
     result = analyse(args.tlog, args.mission_log)
     args.out.mkdir(parents=True, exist_ok=True)
 
-    (args.out / "metrics.json").write_text(
-        json.dumps(result["metrics"], indent=2, ensure_ascii=False), encoding="utf-8")
+    write_text(args.out / "metrics.json",
+               json.dumps(result["metrics"], indent=2, ensure_ascii=False))
     figures = plot(result, args.out)
     report = write_report(result, args.out)
 

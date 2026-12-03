@@ -85,9 +85,12 @@ def run_sitl(cfg: dict, safety: SafetyConfig, logger) -> int:
     camera = create_camera(cam_cfg.get("mode", "mock"), cam_cfg)
     controller = create_controller("sitl", cfg.get("mavlink", {}), safety)
     servo = VisualServoController(VisualServoConfig())
-    mission = SitlMission(controller, camera, servo,
-                          dataclass_params(SitlMissionParams, cfg.get("mission", {})),
-                          logger=logger)
+    # 丢目标后盲飞穿环只允许在仿真里发生；由安全栅栏的 simulation_mode 决定，
+    # 而不是让任务机自己去猜当前是不是真机。
+    mission = SitlMission(
+        controller, camera, servo,
+        dataclass_params(SitlMissionParams, cfg.get("mission", {})),
+        logger=logger, blind_pass_on_lost_target=safety.simulation_mode)
     logger.info("SITL 模式：11 状态完整自主飞行")
     max_steps = 10000
     for i in range(max_steps):  # noqa: B007 — i 在循环结束后用于统计步数
@@ -96,8 +99,11 @@ def run_sitl(cfg: dict, safety: SafetyConfig, logger) -> int:
             break
         time.sleep(1.0 / 15.0)
     logger.info("SITL 结束: state=%s steps=%d", mission.state.name, i)
+    if mission.state.name == "ABORT":
+        logger.error("SITL 任务中止: %s", mission.abort_reason)
     mission.release()
-    return 0
+    # ABORT 必须以非零码退出：重复试验脚本和 CI 都靠退出码区分"跑完了"和"没跑成"
+    return 0 if mission.state.name == "FINISH" else 2
 
 
 def main(argv: list[str] | None = None) -> int:

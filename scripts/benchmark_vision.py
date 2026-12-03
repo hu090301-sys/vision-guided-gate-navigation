@@ -37,6 +37,10 @@ from vision.ring_detector import RingDetector  # noqa: E402
 
 
 def _stats(lat_ms: list[float]) -> dict:
+    if not lat_ms:
+        # 视频能打开但一帧都读不出、摄像头被占用等，都会走到这里；
+        # 让它报一句人话，而不是在 statistics.fmean 里抛一个看不懂的异常。
+        raise SystemExit("no frames measured: check the input file or camera")
     s = sorted(lat_ms)
     n = len(s)
     pct = lambda p: s[min(n - 1, int(round(p * (n - 1))))]  # noqa: E731

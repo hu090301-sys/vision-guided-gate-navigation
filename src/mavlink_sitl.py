@@ -6,10 +6,11 @@ mavlink_sitl.py —— SITL MAVLink 控制器
 时序常量：
   _SITL_CONNECT_TIMEOUT   = 10.0 s   等待 HEARTBEAT
   _TELEMETRY_POLL_INTERVAL= 0.05 s   遥测轮询
+  _HEARTBEAT_TIMEOUT      = 5.0 s    这么久没有 HEARTBEAT 视为链路丢失
   _CMD_ACK_TIMEOUT        = 5.0 s    等待 COMMAND_ACK
-  _THREAD_WATCHDOG_INTERVAL=2.0 s    后台线程健康检查
 
 线程安全：遥测由守护线程解析，所有快照读写用 threading.Lock 保护。
+失效保护：心跳超时或遥测线程退出都会把 `connected` 置假，任务机据此立即中止。
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ import struct
 import threading
 import time
 from dataclasses import dataclass
+from pathlib import Path
 
 from pymavlink import mavutil
 
@@ -26,8 +28,8 @@ from .utils import setup_logger
 
 _SITL_CONNECT_TIMEOUT = 10.0
 _TELEMETRY_POLL_INTERVAL = 0.05
+_HEARTBEAT_TIMEOUT = 5.0   # 超过这么久没收到 HEARTBEAT，视为链路丢失
 _CMD_ACK_TIMEOUT = 5.0
-_THREAD_WATCHDOG_INTERVAL = 2.0
 
 
 @dataclass
@@ -57,7 +59,13 @@ class SitlController:
         self.velocity_history: list[tuple[float, float, float, float]] = []
         # COMMAND_ACK 由遥测线程统一收取，_wait_ack 只读这里，
         # 避免两个线程争用同一条连接把 ACK 抢丢。
+        # _acks[command] = (result, 收到时刻)；_ack_since[command] = 本条指令发出时刻。
+        # 只认"发出之后"到达的 ACK，否则上一条超时指令的迟到 ACK 会被当成本条的结果。
         self._acks: dict[int, tuple[int, float]] = {}
+        self._ack_since: dict[int, float] = {}
+        self._has_position = False  # 是否收到过 GLOBAL_POSITION_INT
+        self._last_heartbeat = 0.0  # 最近一次 HEARTBEAT 的单调时刻
+        self._link_lost_logged = False  # 链路丢失只告警一次，恢复后重新武装
         self._tlog = None  # 自己写的 tlog 遥测日志文件
         self._tlog_lock = threading.Lock()  # 收包线程与 send_callback 都会写
         self._tlog_error_logged = False
@@ -82,9 +90,19 @@ class SitlController:
         if c.telemetry_log_path:
             # pymavlink 的 mavudp.recv_msg 不写 logfile（只有基类写），
             # 所以这里自己按 tlog 格式落盘：8 字节大端 usec 时间戳 + 报文原始字节。
-            self._tlog = open(c.telemetry_log_path, "wb")  # noqa: SIM115 — 由 release() 关闭
-            self._hook_send_logging()
-            self.log.info("telemetry log: %s", c.telemetry_log_path)
+            # 日志只是旁路：打不开（目录不存在、只读介质）就降级为不记录，
+            # 不能让整个连接失败——那是控制链路，不是日志链路。
+            try:
+                log_path = Path(c.telemetry_log_path)
+                log_path.parent.mkdir(parents=True, exist_ok=True)
+                self._tlog = open(log_path, "wb")  # noqa: SIM115 — 由 release() 关闭
+            except OSError as exc:
+                self._tlog = None
+                self.log.warning("telemetry log disabled, cannot open %s: %s",
+                                 c.telemetry_log_path, exc)
+            else:
+                self._hook_send_logging()
+                self.log.info("telemetry log: %s", c.telemetry_log_path)
         # wait_heartbeat 超时返回 None，必须判空，否则没连上也报成功
         heartbeat = self._master.wait_heartbeat(timeout=_SITL_CONNECT_TIMEOUT)
         if heartbeat is None:
@@ -109,15 +127,56 @@ class SitlController:
 
     def _start_telemetry_thread(self) -> None:
         self._stop_event.clear()
+        self._link_lost_logged = False
+        with self._lock:
+            self._last_heartbeat = time.monotonic()
 
         def worker():
-            while not self._stop_event.is_set():
-                self._poll_once()
-                self._stop_event.wait(_TELEMETRY_POLL_INTERVAL)
+            consecutive_errors = 0
+            try:
+                while not self._stop_event.is_set():
+                    try:
+                        self._poll_once()
+                        consecutive_errors = 0
+                    except Exception as exc:
+                        # 遥测线程是守护线程，死了没人知道：高度会停在最后一个值上，
+                        # 任务机却还在往下飞。所以这里不让异常把线程带死。
+                        consecutive_errors += 1
+                        if consecutive_errors == 1:
+                            self.log.warning("telemetry poll error: %s", exc)
+                    self._check_link()
+                    self._stop_event.wait(_TELEMETRY_POLL_INTERVAL)
+            finally:
+                # 看门狗：线程无论怎么退出（异常、被回收），链路状态都必须跟着掉下来，
+                # 否则快照里会一直是一个"已连接"的假象。
+                self._on_telemetry_thread_exit()
 
         self._telemetry_thread = threading.Thread(
             target=worker, name="sitl-telemetry", daemon=True)
         self._telemetry_thread.start()
+
+    def _check_link(self) -> None:
+        """心跳失效保护：`connected` 只在收到 HEARTBEAT 时置真是不够的，
+        心跳停了也得置假，否则上层拿着一份冻住的遥测继续飞。"""
+        with self._lock:
+            if not self._telemetry.connected:
+                return
+            silent = time.monotonic() - self._last_heartbeat
+            if silent > _HEARTBEAT_TIMEOUT:
+                self._telemetry.connected = False
+                log_it = not self._link_lost_logged
+                self._link_lost_logged = True
+            else:
+                return
+        if log_it:
+            self.log.error("no heartbeat for %.1fs, link marked down", silent)
+
+    def _on_telemetry_thread_exit(self) -> None:
+        with self._lock:
+            was_connected = self._telemetry.connected
+            self._telemetry.connected = False
+        if was_connected and not self._stop_event.is_set():
+            self.log.error("telemetry thread exited, link marked down")
 
     def _poll_once(self) -> None:
         if self._master is None:
@@ -133,11 +192,19 @@ class SitlController:
             self._handle_message(msg)
 
     def _write_tlog(self, msg) -> None:
-        """按 tlog 格式记录一条报文（8 字节大端 usec + 原始字节）。"""
+        """按 tlog 格式记录一条报文（8 字节大端 usec + 原始字节）。
+
+        `_msgbuf` 只有在 pack() 之后才是带帧头与 CRC 的完整帧：收到的报文
+        解码时自带，发出的报文由 send() 先 pack 再触发回调。没 pack 过的报文
+        这里是空的，写进去只是一段无法解析的垃圾，所以直接跳过。
+        """
         if self._tlog is None or msg.get_type() == "BAD_DATA":
             return
+        raw = msg.get_msgbuf()
+        if not raw:
+            return
         usec = int(time.time() * 1.0e6) & ~3
-        record = struct.pack(">Q", usec) + msg.get_msgbuf()
+        record = struct.pack(">Q", usec) + raw
         try:
             with self._tlog_lock:
                 if self._tlog is None:  # release() 可能已关
@@ -165,6 +232,10 @@ class SitlController:
         with self._lock:
             tele = self._telemetry
             if t == "HEARTBEAT":
+                self._last_heartbeat = time.monotonic()
+                if not tele.connected and self._link_lost_logged:
+                    self._link_lost_logged = False
+                    self.log.info("heartbeat resumed, link marked up")
                 tele.connected = True
                 tele.armed = bool(
                     msg.base_mode & mavutil.mavlink.MAV_MODE_FLAG_SAFETY_ARMED)
@@ -176,13 +247,17 @@ class SitlController:
                 except Exception:
                     tele.mode = "UNKNOWN"
             elif t == "GLOBAL_POSITION_INT":
+                self._has_position = True
                 tele.rel_alt_m = msg.relative_alt / 1000.0
                 tele.lat = msg.lat / 1e7
                 tele.lon = msg.lon / 1e7
                 tele.heading_deg = msg.hdg / 100.0
             elif t == "VFR_HUD":
                 tele.ground_speed_m_s = float(msg.groundspeed)
-                if tele.rel_alt_m <= 0.0:
+                # 兜底只在还没收到过 GLOBAL_POSITION_INT 时生效。
+                # 收到之后 rel_alt 以它为准：地面附近合法的负值读数
+                # 不能被 VFR_HUD.alt 覆盖，否则高度判据会出现两个来源打架。
+                if not self._has_position:
                     tele.rel_alt_m = float(msg.alt)
             elif t == "COMMAND_ACK":
                 # 统一由本线程收包，_wait_ack 只读 _acks，不再 recv_match 抢包
@@ -202,14 +277,18 @@ class SitlController:
 
     # ---- 指令 ----
     def _wait_ack(self, command_id: int, timeout: float = _CMD_ACK_TIMEOUT) -> bool:
-        """等待 COMMAND_ACK（读遥测线程写入的 _acks，不直接抢包）。"""
+        """等待 COMMAND_ACK（读遥测线程写入的 _acks，不直接抢包）。
+
+        只接受在本条指令发出之后到达的 ACK（按 `_ack_since` 过滤）。
+        """
         if self._master is None:
             return False
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             with self._lock:
                 entry = self._acks.get(command_id)
-            if entry is not None:
+                since = self._ack_since.get(command_id, 0.0)
+            if entry is not None and entry[1] >= since:
                 result, _ts = entry
                 return result == mavutil.mavlink.MAV_RESULT_ACCEPTED
             time.sleep(0.02)
@@ -223,6 +302,7 @@ class SitlController:
         padded = (tuple(float(p) for p in params) + (0.0,) * 7)[:7]
         with self._lock:
             self._acks.pop(command_id, None)  # 丢弃旧 ACK，避免误判本次结果
+            self._ack_since[command_id] = time.monotonic()
         self._master.mav.command_long_send(
             c.target_system, c.target_component, command_id, 0, *padded)
         return self._wait_ack(command_id)
@@ -258,6 +338,16 @@ class SitlController:
     def land(self) -> bool:
         return self._send_command_long(
             mavutil.mavlink.MAV_CMD_NAV_LAND, 0, 0, 0, 0, 0, 0, 0)
+
+    def disarm(self) -> bool:
+        """上锁。朝安全方向的操作，不需要安全栅栏放行。"""
+        ok = self._send_command_long(
+            mavutil.mavlink.MAV_CMD_COMPONENT_ARM_DISARM, 0.0,
+            0, 0, 0, 0, 0, 0)
+        if ok:
+            with self._lock:
+                self._telemetry.armed = False
+        return ok
 
     def send_velocity_body(self, vx: float, vy: float, vz: float,
                            vyaw: float) -> bool:
