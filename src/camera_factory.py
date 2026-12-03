@@ -1,13 +1,13 @@
 """
 camera_factory.py —— 相机工厂
 
-按 vision.camera.mode 分发：mock / usb / csi / auto / orbbec；
+按 vision.camera.mode 分发：mock / video / usb / csi / auto / orbbec；
 其他模式抛 ValueError。
 """
 
 from __future__ import annotations
 
-from .camera import Camera, MockCamera
+from .camera import Camera, MockCamera, VideoCamera
 from .camera_real import OrbbecCamera, OrbbecConfig, RealCamera, RealCameraConfig
 
 
@@ -19,6 +19,12 @@ def create_camera(mode: str, cfg: dict | None = None) -> Camera:
             width=int(cfg.get("width", 640)),
             height=int(cfg.get("height", 480)),
         )
+    if mode == "video":
+        path = cfg.get("path") or cfg.get("video_path")
+        if not path:
+            raise ValueError(
+                "video mode requires vision.camera.path (video file)")
+        return VideoCamera(path, loop=bool(cfg.get("loop", True)))
     if mode in ("usb", "csi", "auto"):
         cam = RealCamera(RealCameraConfig(
             device_type=mode,

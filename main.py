@@ -58,7 +58,8 @@ def run_demo(cfg: dict, logger) -> int:
 
 
 def run_normal(cfg: dict, safety: SafetyConfig, logger) -> int:
-    camera = create_camera("mock", cfg.get("vision", {}).get("camera", {}))
+    cam_cfg = cfg.get("vision", {}).get("camera", {})
+    camera = create_camera(cam_cfg.get("mode", "mock"), cam_cfg)
     controller = create_controller("mock", cfg.get("mavlink", {}), safety)
     servo = VisualServoController(VisualServoConfig())
     mission = MissionStateMachine(
@@ -78,7 +79,10 @@ def run_normal(cfg: dict, safety: SafetyConfig, logger) -> int:
 
 
 def run_sitl(cfg: dict, safety: SafetyConfig, logger) -> int:
-    camera = create_camera("mock", cfg.get("vision", {}).get("camera", {}))
+    # 相机不再写死 mock：配 vision.camera.mode 就能用真实感知跑 SITL 闭环，
+    # 这是"全 Mock 单测"与"真机"之间缺的那一格验证。
+    cam_cfg = cfg.get("vision", {}).get("camera", {})
+    camera = create_camera(cam_cfg.get("mode", "mock"), cam_cfg)
     controller = create_controller("sitl", cfg.get("mavlink", {}), safety)
     servo = VisualServoController(VisualServoConfig())
     mission = SitlMission(controller, camera, servo,

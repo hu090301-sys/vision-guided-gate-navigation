@@ -66,3 +66,52 @@ def test_list_cameras_returns_list():
 
 def test_check_camera_works_invalid():
     assert check_camera_works(999) is False
+
+
+# ---- VideoCamera：真实画面接入闭环而不需要硬件 ----
+
+def _write_tiny_video(path, frames=6):
+    """写一个几帧的小视频，供 VideoCamera 读取。"""
+    import cv2
+    w = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), 10.0, (64, 48))
+    assert w.isOpened()
+    for _ in range(frames):
+        w.write(np.zeros((48, 64, 3), dtype=np.uint8))
+    w.release()
+    return path
+
+def test_video_camera_reads_and_loops(tmp_path):
+    from src.camera import VideoCamera
+    p = _write_tiny_video(tmp_path / "clip.mp4", frames=6)
+    cam = VideoCamera(p, loop=True)
+    # 取超过总帧数的帧，验证能回绕而不是抛异常
+    for _ in range(15):
+        frame = cam.get_frame()
+    assert frame.shape == (48, 64, 3)
+    cam.release()
+    with pytest.raises(RuntimeError):
+        cam.get_frame()
+
+def test_video_camera_no_loop_ends(tmp_path):
+    from src.camera import VideoCamera
+    p = _write_tiny_video(tmp_path / "clip.mp4", frames=3)
+    cam = VideoCamera(p, loop=False)
+    for _ in range(3):
+        cam.get_frame()
+    with pytest.raises(RuntimeError):
+        cam.get_frame()
+
+def test_video_camera_missing_file_raises(tmp_path):
+    from src.camera import VideoCamera
+    with pytest.raises(RuntimeError):
+        VideoCamera(tmp_path / "nope.mp4")
+
+def test_factory_video_without_path_raises():
+    with pytest.raises(ValueError):
+        create_camera("video", {})
+
+def test_factory_video_with_path(tmp_path):
+    p = _write_tiny_video(tmp_path / "clip.mp4", frames=3)
+    cam = create_camera("video", {"path": str(p)})
+    assert cam.get_frame().shape == (48, 64, 3)
+    cam.release()

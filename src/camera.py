@@ -1,8 +1,10 @@
 """
-camera.py —— 相机 Protocol + MockCamera
+camera.py —— 相机 Protocol + MockCamera + VideoCamera
 
 MockCamera：黑色背景 + 红色空心圆环（抗锯齿），圆环每帧向中心靠近 8 px，
 模拟"无人机逐渐对准圆环"。release() 后 get_frame() 抛 RuntimeError。
+
+VideoCamera：从视频文件取帧（可循环），用于把真实/录制画面接入闭环。
 """
 
 from __future__ import annotations
@@ -57,3 +59,35 @@ class MockCamera:
 
     def release(self) -> None:
         self._released = True
+
+
+class VideoCamera:
+    """从视频文件取帧的相机，可循环。
+
+    把录制画面接入闭环而不需要硬件：感知走**真实图像**，
+    后端仍可对接 SITL 或 Mock 飞控。这是"全 Mock"与"真机"之间
+    缺的那一格验证——感知→控制整条链用真实像素跑通。
+    """
+
+    def __init__(self, path, loop: bool = True):
+        self.path = str(path)
+        self.loop = loop
+        self._released = False
+        self._cap = cv2.VideoCapture(self.path)
+        if not self._cap.isOpened():
+            raise RuntimeError(f"cannot open video: {self.path}")
+
+    def get_frame(self) -> np.ndarray:
+        if self._released:
+            raise RuntimeError("camera released")
+        ok, frame = self._cap.read()
+        if not ok and self.loop:
+            self._cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+            ok, frame = self._cap.read()
+        if not ok:
+            raise RuntimeError(f"cannot read frame from video: {self.path}")
+        return frame
+
+    def release(self) -> None:
+        self._released = True
+        self._cap.release()
