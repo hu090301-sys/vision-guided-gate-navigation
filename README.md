@@ -1,174 +1,269 @@
-# Vision-Guided Autonomous Gate Navigation
+# Vision-Based Autonomous Ring Traversal for a Quadrotor
 
 [![tests](https://github.com/hu090301-sys/vision-guided-gate-navigation/actions/workflows/test.yml/badge.svg)](https://github.com/hu090301-sys/vision-guided-gate-navigation/actions/workflows/test.yml)
+[![license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-blue.svg)](https://www.python.org/)
 
-基于视觉伺服的四旋翼自主过环系统 —— 从感知到执行的完整嵌入式闭环。
+A layered, ROS-free autonomous navigation stack for a quadrotor — from perception to actuation on an embedded Linux platform.
 
-> 平台：Holybro Kakute H7 V1.5 (STM32H7) · ArduPilot Copter · Mission Planner · MAVLink
-> 用途：ECE 申请项目 / 自主无人机导航学习
+> **Platform:** Raspberry Pi 5 (Ubuntu) · Holybro Kakute H7 V1.5 (STM32H743) · ArduPilot Copter **stable-4.6.2** · MAVLink · OpenCV
+> **Focus:** vision-based autonomous navigation · embedded systems · control · computer vision
+> 中文版见 [README.zh-CN.md](README.zh-CN.md)
 
-![演示：环检测 + PnP 位姿 + 四状态导航 + 速度指令](docs/demo.gif)
+## Why this project matters
 
-*演示动图由真实算法管线逐帧生成（`scripts/make_demo.py`）：绿色椭圆为检测结果，
-底部为实时速度指令与估计距离。为保证短片内走完四状态，演示时放宽了穿越距离阈值；
-实际参数见 `config/gate_config.yaml`。*
+A complete **cyber-physical system** — not a scripted demo — spanning four ECE sub-domains:
+
+- **Embedded systems** — layered STM32H743 flight controller ↔ Raspberry Pi 5 companion computer, UART/MAVLink heterogeneous communication, hardware selection driven by protocol/flash-capacity analysis (F722 → H743).
+- **Control theory** — position-based visual servoing with a four-channel PID (anti-windup, derivative low-pass, deadband with derivative-kick reset), plus an 11-state navigation state machine.
+- **Computer vision** — dual-window HSV segmentation (red spans the 0°/180° hue boundary) with contour/ellipse fitting (main stack); monocular PnP pose estimation with ambiguity resolution for GPS-denied navigation (early stack).
+- **Systems integration** — three-tier safety gating, heartbeat/ACK-based fail-safe, and a mock hardware layer that lets the whole mission run without a vehicle.
+
+| Metric | Value |
+| :--- | :--- |
+| Test suite | 91 unit tests, all passing |
+| Core algorithm coverage | 75% |
+| Code quality | zero `ruff` violations |
+| CI | 3 Python versions (3.10/3.11/3.12) + lint + coverage |
+| Languages | ~3,700 lines Python + ~665 lines C++ |
+
+📚 **Deeper reading:** [System architecture](docs/architecture.md) · [Design decisions (ADR)](docs/design-decisions.md) · [Contributing](docs/contributing.md)
+
+## Validation status
+
+- **Physical platform:** the assembled Kakute H7 / ArduPilot quadrotor has been flown successfully.
+- **SITL link:** the ArduPilot SITL environment and its MAVLink link were verified with take-off/land and square-flight scripts (Jan 2026).
+- **Autonomous mission logic:** the 11-state mission, the PID visual servoing and the safety gates are verified by unit tests against a mock vehicle. An end-to-end `main.py --sitl` run against a live SITL instance, with a recorded telemetry log, is **still pending**.
+- **Scope:** normal physical flight does not by itself demonstrate physical autonomous gate traversal. No physical autonomous gate-traversal result or measured perception frame rate is claimed here.
+- **Tests:** 91 unit tests passing (`python -m pytest tests/ -q` → `91 passed`).
+
+![Demo: ring detection + PnP pose + four-state navigation + velocity commands](docs/demo.gif)
+
+*The demo GIF is generated frame-by-frame by the real algorithm pipeline (`scripts/make_demo.py`): the green ellipse is the detection output; the bottom bar shows live velocity commands and estimated distance. The traverse distance threshold is relaxed in the demo so all four states appear in a short clip; see `config/gate_config.yaml` for production values.*
 
 ---
 
-## 系统架构
+## Repository layout — which entry point is main?
+
+This repository contains **two generations** of the project. Both are kept to show the engineering evolution. **The main stack is the primary entry point**: it carries the PID visual servoing, the 11-state mission and the safety gates. The early stack is kept as a reference implementation.
+
+| Generation | Entry point | Scale | Role |
+| :--- | :--- | :--- | :--- |
+| **Main stack (primary entry point)** | `main.py` + `src/` + `vision/` + `mission/` | ~1,700 lines, 91 tests | Full 5-layer stack: PID visual servoing, dual-window red-ring HSV, 11-state SITL mission, safety gates, camera HAL. |
+| Early stack (reference) | `scripts/run_navigation.py` + `perception/` + `control/` + `communication/` | ~1,400 lines, 4 tests | Simpler PnP-based stack; kept because it documents the camera-to-body frame-convention fix and the MAVLink failsafe design. Not the main entry point. |
+| Legacy C++ detector | `legacy/orbbec_circle_detection/` | 665 lines, 4 modules + CMake | Feb 2026 Orbbec-camera circle detector (`cv::HoughCircles`), preserved as historical code. |
+
+The two stacks use separate configuration files — `config.yaml` for the main stack, `config/gate_config.yaml` for the early stack. Do not mix their Python modules.
+
+### Main-stack module map
+
+| Directory | File | Responsibility |
+| :--- | :--- | :--- |
+| root | `main.py` | CLI entry: three modes (`--demo` / `--config` / `--sitl`) |
+| `src/` | `utils.py` | Logging, YAML loading, Clock, FPSLimiter |
+| | `safety.py` | `SafetyConfig` (frozen) + `require_simulation` / `guard_arm` / `guard_takeoff` |
+| | `pid_controller.py` | General PID: anti-windup, output clamp, derivative low-pass |
+| | `visual_servo.py` | Four-channel PID visual servoing: pixel error → velocity setpoints |
+| | `mavlink_controller.py` | Mock MAVLink controller (pure simulation) |
+| | `mavlink_sitl.py` | SITL MAVLink controller: 10 s connect / 5 s ACK / telemetry thread lock |
+| | `camera.py` | `Camera` Protocol + `MockCamera` |
+| | `camera_real.py` | `RealCamera` (USB/CSI) + `OrbbecCamera` (RGB-D) |
+| | `controller_factory.py`, `camera_factory.py` | Hardware abstraction factories |
+| `vision/` | `ring_detector.py` | Dual-window HSV red-ring detection |
+| | `hsv_calibrator.py` | 10 trackbars + 6 presets + JSON profile manager |
+| `mission/` | `state_machine.py` | 10-state mission + `DemoSimulation` (Gaussian-random-walk wind model) |
+| | `sitl_mission.py` | 11-state full SITL autonomous-flight state machine |
+| `tests/` | 8 files | 91 unit tests |
+
+---
+
+## System architecture
 
 ```
-地面站  Mission Planner / QGC
-   │  MAVLink over USB-C（调参） / 遥测
+Ground station  Mission Planner / QGC
+   │  MAVLink over USB-C (tuning) / telemetry
    ▼
-机载电脑  Raspberry Pi 4B + Ubuntu
-   ├─ perception/   OpenCV 环检测 + PnP 位姿估计
-   ├─ control/      视觉伺服 (PBVS) + 导航状态机
-   └─ communication/ pymavlink ↔ 飞控
+Companion computer  Raspberry Pi 5 + Ubuntu
+   ├─ vision/     OpenCV ring detection (dual-window HSV)
+   ├─ mission/    11-state navigation state machine
+   ├─ src/        Four-channel PID visual servoing + safety gates
+   └─ src/        pymavlink ↔ flight controller
    │  MAVLink over UART (Telem2, 115200)
    ▼
-飞控  Kakute H7 (STM32H743) + ArduPilot
-   ├─ IMU + 气压计定高（无 GPS）
-   ├─ 姿态/位置内环 (400Hz)
-   └─ DShot 电调 → 四电机
+Flight controller  Kakute H7 (STM32H743) + ArduPilot
+   ├─ IMU + barometer altitude hold (no GPS)
+   ├─ Attitude/position inner loop (400 Hz)
+   └─ DShot ESC → four motors
 ```
 
-**分层原则**：机载电脑跑 20Hz 感知/决策，飞控跑 400Hz+ 姿态稳定。
-机载只发**速度指令**，底层姿态解算与电机混合完全交给 ArduPilot —— 这样即使上层崩了，飞机仍能自稳。
+**Layering principle:** the companion computer runs perception/decision at 20 Hz; the flight controller runs attitude stabilization at 400+ Hz. The companion only sends **velocity setpoints** — attitude estimation and motor mixing stay entirely inside ArduPilot, so the aircraft remains self-stabilizing even if the upper layer crashes.
 
-### 为什么选 H743 飞控（硬件选型的演进）
+### Why an H743 flight controller (hardware selection evolution)
 
-项目早期用乐迪 **F722 (STM32F722) + Betaflight** 做电机转向测试和基础串口通信，
-但要做自主导航就必须换到 **Kakute H7 (STM32H743) + ArduPilot**，三个硬约束：
+The project started on a **RadioLink F722 (STM32F722) + Betaflight** for motor-direction tests and basic serial communication, but autonomous navigation required moving to **Kakute H7 (STM32H743) + ArduPilot** for three hard constraints:
 
-| 约束 | F722 / Betaflight | 为什么必须换 |
+| Constraint | F722 / Betaflight | Why the switch was necessary |
 | :--- | :--- | :--- |
-| **协议** | Betaflight 走 MSP，无 MAVLink Offboard 接口 | 机载电脑无法发 `SET_POSITION_TARGET_LOCAL_NED` 速度指令 |
-| **Flash** | STM32F722 内部 Flash 仅 512KB | 装不下 ArduPilot 固件（板上 16MB 是黑匣子日志，不跑固件） |
-| **UART** | 空闲串口不足，早期靠 USB 虚拟串口绕路 | 震动下接触不良；H743 有充足 UART，接收机 UART1 / 机载电脑 Telem2 各司其职 |
+| **Protocol** | Betaflight speaks MSP; no MAVLink Offboard interface | Companion computer cannot send `SET_POSITION_TARGET_LOCAL_NED` velocity commands |
+| **Flash** | STM32F722 has only 512 KB internal flash | Cannot fit ArduPilot firmware (the 16 MB on-board is blackbox logging, not firmware) |
+| **UART** | Too few free UARTs; early workarounds used USB virtual serial | Unreliable under vibration; H743 has enough UARTs for receiver on UART1 and companion on Telem2 |
 
-换到 H743 后才有了 GUIDED 模式下的 MAVLink 视觉伺服闭环。
-**教训**：选飞控前先核对它能不能撑起目标协议栈，否则后面全是补丁。
+Moving to H743 enabled the GUIDED-mode MAVLink visual-servoing loop. **Lesson:** verify that a flight controller can carry the target protocol stack before committing to it — otherwise everything downstream is a patch.
+
+### Project timeline
+
+| Date | Milestone |
+| :--- | :--- |
+| 2025.07 | Purchased RadioLink F722 + 4-in-1 ESC; studied a PX4 + mavros + T265 indoor positioning reference |
+| 2025.08.04–08 | Raspberry Pi Ubuntu + ROS2; Orbbec Astra Mini Pro camera driver working (rqt image output) |
+| 2025.08.09 | Ran MAVLink code (`mavlink_venv`) |
+| 2025.08.14 | Studied PX4-Avoidance open-source obstacle avoidance |
+| **2025.08.17** | **Received Kakute H7 V1.5; flashed ArduPilot Copter stable-4.6.2 (from stock Betaflight) via Mission Planner** — flight-controller migration complete |
+| 2025.11.01 | Battery charger (b6ac) setup for real-hardware power |
+| 2026.01.16 | Ubuntu 22.04 dual-boot; full SITL chain (ArduPilot build + MAVProxy + pymavlink) |
+| 2026.01.19 | Python control scripts: `takeoff_land.py`, `fly_square.py` (validated NED position control) |
+| 2026.01.21–23 | ROS2 compatibility troubleshooting; switched to Orbbec SDK direct capture |
+| 2026.02.03 | Reinstalled SDK1 (Astra Mini Pro does not support SDK2); `pyorbbecsdk` import verified |
+| 2026.11–12 | Consolidated the navigation stack (PID visual servoing, 11-state mission, safety gates; 91 unit tests), English README, published on GitHub |
 
 ---
 
-## 快速开始
+## Quick start
 
-### 1. 安装依赖
+### 1. Install dependencies
 
 ```bash
 python -m pip install -r requirements.txt
 ```
 
-### 2. 零硬件自检（推荐先跑这个）
+### 2. Zero-hardware self-check (run this first)
 
-不需要摄像头、不需要飞控、不需要仿真器：
+No camera, no flight controller, no simulator needed:
 
 ```bash
-# 生成合成测试素材
+# Generate synthetic test media
 python scripts/generate_test_gate.py
 
-# 纯算法自检：合成环画面 → 检测 → PnP → 状态机 → 控制指令
+# Pure algorithm self-check: synthetic gate frames → detection → PnP → state machine → control
 python scripts/run_navigation.py --source synthetic --no-link --duration 10
 
-# 回放视频测试（模拟环由远及近）
+# Video replay test (gate approaches from far to near)
 python scripts/run_navigation.py --source video --video data/test_gate.mp4 --no-link --duration 10
 ```
 
-屏幕会显示检测框、当前状态、速度指令。`[DRY-RUN]` 日志会打印控制器输出。
+Detection boxes, current state, and velocity commands are displayed on screen; `[DRY-RUN]` logs print controller output.
 
-### 3. 单元测试
+### 3. Unit tests (91 tests)
 
 ```bash
-python -m pytest tests/ -v
+python -m pytest tests/ -q
 ```
 
-覆盖：环检测、误检抑制、帧缩放坐标还原、PnP 合法性、速度限幅、状态机四状态迁移。
+Covers: ring detection, false-positive suppression, frame-rescale coordinate recovery, PnP validity, velocity saturation, four-state transitions, PID anti-windup, deadzone derivative-kick fix, blind-pass forward feed, blind-search altitude hold, safety gates, six HSV presets, Gaussian wind walk, and the full 11-state mission (against a mock vehicle).
 
-> 说明：合成视频里环画得再大，PnP 按"环实际半径 0.5m"反推的最短距离约 1.2m，
-> 因此视频回放能走到 ALIGN，但触发不了 TRAVERSE（需 <0.35m）。
-> 这是几何自洽的结果，不是 bug；TRAVERSE 逻辑由单元测试覆盖，真机飞近即可触发。
+> Note: in the synthetic video, even at maximum apparent size the PnP result bottoms out near 1.2 m (the gate is 0.5 m in radius), so replay reaches ALIGN but cannot trigger TRAVERSE (<0.35 m). This is geometrically consistent, not a bug; TRAVERSE is covered by unit tests and triggers naturally on real hardware.
 
-### 4. SITL 仿真（软件在环）
-
-需要 Linux + ArduPilot 开发环境（[安装指南](https://ardupilot.org/dev/docs/building-setup-linux.html)）：
+### 4. Main-stack entry point (three modes)
 
 ```bash
-# 终端 1：启动飞控仿真
-export ARDUPILOT_DIR=$HOME/ardupilot
-./simulation/sitl_launch.sh
-
-# 终端 2：跑导航算法，连到 SITL
-python scripts/run_navigation.py --source video --video data/test_gate.mp4 --link sitl --duration 60
+python main.py --demo                  # Demo visualization (MockCamera + wind walk)
+python main.py --config config.yaml    # Normal mode (command-line state transitions)
+python main.py --sitl                  # SITL full autonomous flight (11-state machine)
 ```
 
-SITL 参数在 `simulation/gazebo_world/gate_sitl.parm`，Gazebo 场景在 `gates.world`
-（三个橙色圆环沿 +X 排开）。
+### 5. SITL simulation (software-in-the-loop)
 
-### 5. 真机部署（树莓派 4B）
+Requires Linux + ArduPilot development environment ([setup guide](https://ardupilot.org/dev/docs/building-setup-linux.html)):
 
 ```bash
-# 硬件：USB 摄像头 + 飞控 Telem2(UART) → 树莓派 UART
+# Terminal 1: start the flight-controller simulator
+cd ~/ardupilot
+sim_vehicle.py -v ArduCopter --console --map \
+  --out udp:127.0.0.1:14550
+
+# Terminal 2: configure config.yaml (app.mode: sitl, mavlink.mode: sitl), then run
+python main.py --sitl
+```
+
+Alternative: connect the early stack to SITL with `simulation/sitl_launch.sh`.
+
+### 6. Real-hardware deployment (Raspberry Pi 5)
+
+```bash
 python scripts/run_navigation.py --source camera --link serial --camera-index 0
 ```
 
-接线（与您的档案一致）：
+Wiring (companion computer ↔ flight controller Telem2):
 
-| 信号 | 飞控 Telem2 | 树莓派 |
+| Signal | FC Telem2 | Raspberry Pi |
 | :--- | :--- | :--- |
 | TX | TX2 | RX (GPIO15) |
 | RX | RX2 | TX (GPIO14) |
 | GND | GND | GND |
-| 5V | 5V | 5V（可选，若树莓派单独供电则不接） |
+| 5V | 5V | 5V (optional; leave unconnected if Pi is powered separately) |
 
-接收机仍占 UART1（`RX1`），与 Telem2 互不冲突。
-
----
-
-## ⚠️ 真机安全清单
-
-1. **拆桨地面测试**：先拆螺旋桨，用 Mission Planner 的 `MAV_CMD_DO_MOTOR_TEST`
-   逐电机验证转向，确认 2/4 号电机的 `SERVO*_REVERSED` 修正生效。
-2. **遥控器接管**：接收机（CRSF/SBUS over UART1）必须能随时切回手动模式。
-3. **失效保护**：配置 `FS_GCS_ENABL=1`、低电量降落/返航。
-4. **本脚本不自动解锁**：ARM 由地面站或遥控器手动执行。
-5. **先在空旷场地悬停测试**，确认 GUIDED 速度指令方向正确（前进指令真的往前飞），再靠近环。
+The receiver remains on UART1 (`RX1`) and does not conflict with Telem2.
 
 ---
 
-## 配置说明
+## ⚠️ Real-hardware safety checklist
 
-所有参数集中在 `config/gate_config.yaml`：
+1. **Propellers-off ground test:** use Mission Planner's `MAV_CMD_DO_MOTOR_TEST` to verify each motor's direction, including the `SERVO*_REVERSED` correction on motors 2 and 4.
+2. **RC override:** the receiver (CRSF/SBUS over UART1) must be able to switch back to manual mode at any time.
+3. **Failsafe:** configure `FS_GCS_ENABL=1`, low-battery return/land.
+4. **No automatic arming in the early-stack script:** arming is performed manually from the ground station or RC transmitter. The main stack gates real arming/takeoff behind `SafetyConfig` (`allow_real_arm`, `allow_real_takeoff`).
+5. **Hover test in an open area first:** confirm that a forward velocity command actually produces forward flight before approaching a gate.
 
-| 节 | 关键参数 | 真机调整指引 |
+---
+
+## Hardware list
+
+| Part | Model / spec | Notes |
 | :--- | :--- | :--- |
-| `detection` | `hsv_lower/upper` | 用实际环颜色调；蓝色环改 `[90,100,100]`~`[130,255,255]` |
-| `gate` | `radius_m` | **量准环的实际半径**，PnP 精度直接取决于它 |
-| `camera` | `fx/fy/cx/cy` | 用棋盘格标定替换默认 640×480 典型值 |
-| `control` | `kp_xy/kp_z/kp_yaw` | 从 0.5 开始小步上调，振荡就调小 |
-| `link` | `mode` | `sitl` / `serial` 切换 |
+| Companion computer | Raspberry Pi 5, Ubuntu | Target deployment platform |
+| Flight controller | Holybro Kakute H7 V1.5 (STM32H743) | ArduPilot Copter stable-4.6.2; GUIDED-mode MAVLink |
+| Depth camera | Orbbec Astra Mini Pro | RGB-D; color+depth driver in `camera_real.py`; depth not yet in the control loop |
+| General USB camera | Any UVC device | OpenCV `VideoCapture`; `vision.camera.mode: usb` |
+| Pi CSI camera | picamera2 | `vision.camera.mode: csi` |
+| ESCs / motors | 4-in-1 ESC + four brushless motors | Motor directions corrected via `SERVO*_REVERSED` |
+| Propellers | — | Removed for ground tests |
+| Battery | — | — |
+| Receiver | Serial RC receiver (CRSF/SBUS) | On UART1; manual override |
+| Telemetry link | MAVLink over UART Telem2, 115200 baud | Companion ↔ flight controller |
+
+Hardware photos and flight footage will be added under `docs/hardware/` after physical validation.
 
 ---
 
-## 模块说明
+## Configuration
 
-| 文件 | 职责 |
-| :--- | :--- |
-| `perception/gate_detector.py` | HSV 分割 → 轮廓筛选 → 椭圆拟合 → 输出四个端点 |
-| `perception/pose_estimator.py` | `cv2.solvePnP` 解算环心 3D 位姿，相机→机体→NED 变换 |
-| `control/visual_servo.py` | PBVS 控制律：位姿 → 速度指令（含限幅/死区） |
-| `control/state_machine.py` | SEARCH/APPROACH/ALIGN/TRAVERSE 四状态导航 |
-| `communication/mavlink_bridge.py` | pymavlink 连接、心跳保护、GUIDED 切换、速度指令下发 |
-| `scripts/run_navigation.py` | 主循环，命令行切换数据源与链路模式 |
-| `scripts/make_demo.py` | 调用真实管线生成 README 顶部的演示 GIF |
-| `scripts/generate_test_gate.py` | 生成合成测试图与视频 |
+All parameters are externalized:
+
+- Main stack: `config.yaml` — `app`, `safety`, `mavlink`, `mission`, `demo`, `vision` sections.
+- Early stack: `config/gate_config.yaml` — ring geometry, HSV window, PID gains, serial parameters.
+
+| Section | Key parameters | Tuning guide |
+| :--- | :--- | :--- |
+| `vision.red_ring` | `h1_low/high`, `h2_low/high`, `s_low`, `v_low` | Dual H window for red; use the interactive HSV calibrator (`vision/hsv_calibrator.py`) and its 6 presets |
+| `gate` / `vision.red_ring` | ring radius | Measure the physical gate radius; PnP accuracy depends on it |
+| `camera` | `fx/fy/cx/cy` | Replace defaults with checkerboard calibration |
+| `control` | PID gains | Increase in small steps; reduce if oscillation appears |
+| `link` | `mode` | `sitl` / `serial` |
 
 ---
 
-## 已知限制
+## Known limitations
 
-- 单目 PnP 在环严重倾斜时可能退化，需用 `plane_normal_hint` 消解二义性；
-- 颜色检测对光照敏感，室外强光下建议加偏振片或改用 ArUco 标记；
-- 目前是搜索单个环并穿越，多环连续导航通过状态机重置实现（穿越完成回到 SEARCH）。
+- Monocular PnP can degrade when the ring is heavily tilted; a plane-normal prior is used to disambiguate.
+- Color detection is lighting-sensitive; the six HSV presets help, but strong outdoor sunlight may still require a polarizer or ArUco markers.
+- The main stack searches and traverses a single ring; continuous multi-gate navigation is achieved by resetting the state machine.
+- Depth data is captured but not yet fused into the guidance loop (future work: ToF-based traversal detection).
+- The main stack currently targets SITL and mock hardware; real Pi 5 ↔ flight-controller integration is in progress.
 
-后续可做：深度相机替换单目、Kalman 滤波平滑位姿、ArUco/AprilTag 增强鲁棒性。
+Possible next steps: fuse depth for distance-based gate-crossing detection, Kalman-filter the pose estimate, add ArUco/AprilTag robustness.
+
+---
+
+## License
+
+See [LICENSE](LICENSE).

@@ -1,0 +1,59 @@
+"""test_camera_factory.py —— 相机工厂 / MockCamera"""
+import numpy as np
+import pytest
+from src.camera import MockCamera
+from src.camera_factory import create_camera
+from src.camera_real import RealCameraConfig, check_camera_works, list_available_cameras
+
+
+def test_create_mock_camera():
+    cam = create_camera("mock")
+    assert isinstance(cam, MockCamera)
+
+def test_create_mock_with_size():
+    cam = create_camera("mock", {"width": 320, "height": 240})
+    frame = cam.get_frame()
+    assert frame.shape == (240, 320, 3)
+
+def test_mock_frame_uint8_bgr():
+    frame = MockCamera().get_frame()
+    assert frame.dtype == np.uint8
+
+def test_mock_ring_is_red():
+    frame = MockCamera(width=200, height=200).get_frame()
+    # 红色环 BGR=(0,0,255)，红通道应有非零像素
+    assert frame[:, :, 2].max() > 0
+
+def test_mock_moves_to_center():
+    cam = MockCamera()
+    f1 = cam.get_frame()
+    for _ in range(20):
+        cam.get_frame()
+    assert not np.array_equal(f1, cam.get_frame())
+
+def test_mock_release_raises():
+    cam = MockCamera()
+    cam.release()
+    with pytest.raises(RuntimeError):
+        cam.get_frame()
+
+def test_unknown_mode_raises():
+    with pytest.raises(ValueError):
+        create_camera("bogus")
+
+def test_real_config_defaults():
+    c = RealCameraConfig()
+    assert c.width == 640 and c.fps == 30 and c.auto_reconnect
+
+@pytest.mark.parametrize("mode", ["usb", "csi", "auto"])
+def test_real_modes_need_hardware(mode):
+    # 无硬件环境下 open() 应抛 RuntimeError（不崩溃、不挂起）
+    with pytest.raises(RuntimeError):
+        create_camera(mode, {"index": 99})
+
+def test_list_cameras_returns_list():
+    result = list_available_cameras(max_index=2)
+    assert isinstance(result, list)
+
+def test_check_camera_works_invalid():
+    assert check_camera_works(999) is False

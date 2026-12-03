@@ -18,7 +18,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
-
 from perception.pose_estimator import GatePose
 
 
@@ -31,7 +30,7 @@ class VelocityCommand:
     vz: float = 0.0
     yaw_rate: float = 0.0
 
-    def clip(self, max_xy: float, max_z: float, max_yaw: float) -> "VelocityCommand":
+    def clip(self, max_xy: float, max_z: float, max_yaw: float) -> VelocityCommand:
         """限幅，返回 self 便于链式调用。"""
         self.vx = float(np.clip(self.vx, -max_xy, max_xy))
         self.vy = float(np.clip(self.vy, -max_xy, max_xy))

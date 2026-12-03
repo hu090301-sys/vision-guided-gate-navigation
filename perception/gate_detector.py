@@ -12,7 +12,6 @@ gate_detector.py —— 基于颜色的圆环检测
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import List, Optional, Tuple
 
 import cv2
 import numpy as np
@@ -22,8 +21,8 @@ import numpy as np
 class GateDetection:
     """单帧检测结果。所有坐标均为原图分辨率下的像素坐标。"""
 
-    center: Tuple[float, float]          # 椭圆中心 (u, v)
-    axes: Tuple[float, float]            # (长轴, 短轴) 像素
+    center: tuple[float, float]          # 椭圆中心 (u, v)
+    axes: tuple[float, float]            # (长轴, 短轴) 像素
     angle: float                         # 椭圆旋转角（度）
     area: float                          # 轮廓面积（像素）
     circularity: float                   # 轮廓圆度 0~1
@@ -58,7 +57,7 @@ class GateDetector:
         if not (0 < self.scale <= 1.0):
             raise ValueError("frame_scale 必须在 (0, 1] 区间")
 
-        self._last_mask: Optional[np.ndarray] = None
+        self._last_mask: np.ndarray | None = None
 
     # ------------------------------------------------------------------
     @staticmethod
@@ -71,7 +70,7 @@ class GateDetector:
         return float(4.0 * np.pi * area / (perimeter * perimeter))
 
     # ------------------------------------------------------------------
-    def detect(self, image_bgr: np.ndarray) -> Optional[GateDetection]:
+    def detect(self, image_bgr: np.ndarray) -> GateDetection | None:
         """
         检测单帧中**最像环**的一个目标。
 
@@ -104,7 +103,7 @@ class GateDetector:
         if not contours:
             return None
 
-        candidates: List[GateDetection] = []
+        candidates: list[GateDetection] = []
         for cnt in contours:
             area = cv2.contourArea(cnt)
             if area < self.min_area:
@@ -166,13 +165,13 @@ class GateDetector:
 
     # ------------------------------------------------------------------
     @property
-    def last_mask(self) -> Optional[np.ndarray]:
+    def last_mask(self) -> np.ndarray | None:
         """调试用：最近一帧的二值掩码。"""
         return self._last_mask
 
     # ------------------------------------------------------------------
     def annotate(self, image_bgr: np.ndarray,
-                 det: Optional[GateDetection]) -> np.ndarray:
+                 det: GateDetection | None) -> np.ndarray:
         """在原图上画出检测结果，用于可视化/录屏。"""
         out = image_bgr.copy()
         if det is None:

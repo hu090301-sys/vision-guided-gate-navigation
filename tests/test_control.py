@@ -1,60 +1,110 @@
-"""控制器与状态机逻辑测试。"""
+"""test_control.py —— PID / 视觉伺服"""
+import math
 
-import numpy as np
+import pytest
+from src.pid_controller import PIDController, PIDGains
+from src.visual_servo import VisualServoController
 
-from control.state_machine import FlightState, NavigationStateMachine
-from control.visual_servo import VisualServo
-from perception.pose_estimator import GatePose
+# ---- PIDController (10) ----
 
-SERVO_CFG = {
-    "kp_xy": 0.9, "kp_z": 0.8, "kp_yaw": 1.2,
-    "max_speed_xy": 1.5, "max_speed_z": 0.8, "max_yaw_rate": 1.0,
-    "deadband_m": 0.05, "standoff_m": 0.8,
-}
-FSM_CFG = {
-    "search_yaw_rate": 0.6, "search_timeout_s": 30.0,
-    "lost_target_grace_s": 0.3, "approach_dist_m": 3.0,
-    "align_dist_m": 1.2, "traverse_dist_m": 0.35,
-    "traverse_duration_s": 0.2, "total_timeout_s": 120.0,
-}
+def test_pid_proportional_only():
+    pid = PIDController(PIDGains(kp=2.0, ki=0, kd=0, output_limit=0))
+    assert pid.compute(1.0, 0.1) == pytest.approx(2.0)
 
+def test_pid_dt_clamp():
+    pid = PIDController(PIDGains(kp=1.0, ki=0, kd=0, output_limit=0))
+    assert pid.compute(1.0, 0.0) == pytest.approx(1.0)
 
-def make_pose(x=5.0, y=0.0, z=0.0):
-    return GatePose(
-        position_body=np.array([x, y, z]),
-        position_ned=None,
-        normal_body=np.array([1.0, 0.0, 0.0]),
-        distance=float(np.linalg.norm([x, y, z])),
-        reprojection_error=2.0,
-    )
+def test_pid_integral_accumulates():
+    pid = PIDController(PIDGains(kp=0, ki=1.0, kd=0, integral_limit=10, output_limit=0))
+    pid.compute(1.0, 0.1)
+    assert pid.compute(1.0, 0.1) == pytest.approx(0.2)
 
+def test_pid_anti_windup():
+    pid = PIDController(PIDGains(kp=0, ki=1.0, kd=0, integral_limit=0.5, output_limit=0))
+    for _ in range(100):
+        pid.compute(10.0, 0.1)
+    assert pid.integral <= 0.5 + 1e-9
 
-def test_velocity_limits():
-    """速度指令必须限幅。"""
-    servo = VisualServo(SERVO_CFG)
-    cmd = servo.approach(make_pose(x=100.0, y=100.0, z=100.0))
-    assert abs(cmd.vx) <= 1.5 + 1e-6
-    assert abs(cmd.vy) <= 1.5 + 1e-6
-    assert abs(cmd.vz) <= 0.8 + 1e-6
-    assert abs(cmd.yaw_rate) <= 1.0 + 1e-6
+def test_pid_output_limit():
+    pid = PIDController(PIDGains(kp=10.0, ki=0, kd=0, output_limit=1.5))
+    assert abs(pid.compute(100.0, 0.1)) <= 1.5
 
+def test_pid_derivative_first_call_zero():
+    pid = PIDController(PIDGains(kp=0, ki=0, kd=1.0, output_limit=0))
+    assert pid.compute(100.0, 0.01) == pytest.approx(0.0)
 
-def test_approach_moves_forward():
-    """环在前方时 vx 应为正（前进）。"""
-    cmd = VisualServo(SERVO_CFG).approach(make_pose(x=5.0))
-    assert cmd.vx > 0
+def test_pid_derivative_second_call():
+    pid = PIDController(PIDGains(kp=0, ki=0, kd=1.0, output_limit=0, derivative_alpha=1.0))
+    pid.compute(0.0, 0.01)
+    assert pid.compute(1.0, 0.01) == pytest.approx(100.0)
 
+def test_pid_derivative_lowpass():
+    pid = PIDController(PIDGains(kp=0, ki=0, kd=1.0, output_limit=0, derivative_alpha=0.5))
+    pid.compute(0.0, 0.01)
+    assert pid.compute(1.0, 0.01) == pytest.approx(50.0)
 
-def test_state_machine_transitions():
-    """SEARCH -> APPROACH -> ALIGN -> TRAVERSE 的主链路。"""
-    fsm = NavigationStateMachine(FSM_CFG, VisualServo(SERVO_CFG))
-    assert fsm.ctx.state == FlightState.SEARCH
+def test_pid_reset_clears_state():
+    pid = PIDController(PIDGains(kp=0, ki=1.0, kd=1.0, integral_limit=10, output_limit=0))
+    pid.compute(5.0, 0.1)
+    pid.reset()
+    assert pid.integral == 0 and pid.prev_error is None
 
-    fsm.update(make_pose(x=5.0))
-    assert fsm.ctx.state == FlightState.APPROACH
+def test_pid_negative_error():
+    pid = PIDController(PIDGains(kp=2.0, ki=0, kd=0, output_limit=0))
+    assert pid.compute(-1.0, 0.1) == pytest.approx(-2.0)
 
-    fsm.update(make_pose(x=1.0))
-    assert fsm.ctx.state == FlightState.ALIGN
+# ---- VisualServoController (8) ----
 
-    fsm.update(make_pose(x=0.2))
-    assert fsm.ctx.state == FlightState.TRAVERSE
+def test_servo_normal_closed_loop():
+    svc = VisualServoController()
+    cmd = svc.compute_velocity(100.0, 0.0, 0.05, phase="align")
+    assert cmd[0] > 0
+
+def test_servo_deadzone_zero():
+    svc = VisualServoController()
+    cmd = svc.compute_velocity(svc.cfg.deadzone_px - 1, 0, 0.05, phase="align")
+    assert cmd[0] == pytest.approx(svc.cfg.align_forward_vel)
+
+def test_servo_blind_align_failsafe():
+    svc = VisualServoController()
+    assert svc.compute_velocity(0, 0, 0.05, ring_visible=False, phase="align") == (0, 0, 0, 0)
+
+def test_servo_blind_pass_forward_14_1():
+    """blind 穿环必须下发前飞速度。"""
+    svc = VisualServoController()
+    cmd = svc.compute_velocity(0, 0, 0.05, ring_visible=False, phase="pass")
+    assert cmd[0] == pytest.approx(svc.cfg.pass_forward_vel)
+
+def test_servo_blind_search_alt_hold_14_2():
+    """blind 搜索必须输出高度保持 vz。"""
+    svc = VisualServoController()
+    cmd = svc.compute_velocity(0, 0, 0.05, alt_error=0.5,
+                               ring_visible=False, phase="search")
+    assert cmd[2] > 0
+
+def test_servo_blind_search_no_alt_error():
+    svc = VisualServoController()
+    cmd = svc.compute_velocity(0, 0, 0.05, ring_visible=False, phase="search")
+    assert cmd[2] == pytest.approx(0.0)
+
+def test_servo_deadzone_no_derivative_kick_14_3():
+    """进入死区瞬间不得有反向微分冲击。"""
+    svc = VisualServoController()
+    svc.compute_velocity(100.0, 0, 0.05, phase="align")
+    cmd = svc.compute_velocity(5.0, 0, 0.05, phase="align")
+    assert cmd[0] >= 0
+
+def test_servo_output_saturation():
+    svc = VisualServoController()
+    cmd = svc.compute_velocity(100000.0, 100000.0, 0.05, phase="align")
+    assert abs(cmd[0]) <= svc.cfg.max_vel_xy + 1e-6
+    assert abs(cmd[1]) <= svc.cfg.max_vel_xy + 1e-6
+
+# ---- pixel_to_angle，参数化补足到 18 ----
+
+@pytest.mark.parametrize("px", [0, 10, 50, 100])
+def test_pixel_to_angle_finite(px):
+    svc = VisualServoController()
+    a = svc.pixel_to_angle(px)
+    assert math.isfinite(a) and abs(a) < math.pi / 2

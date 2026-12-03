@@ -32,6 +32,7 @@ from control.state_machine import FlightState, NavigationStateMachine  # noqa: E
 from control.visual_servo import VisualServo  # noqa: E402
 from perception.gate_detector import GateDetector  # noqa: E402
 from perception.pose_estimator import PoseEstimator  # noqa: E402
+
 from scripts.generate_test_gate import make_gate_image  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -172,7 +173,7 @@ def main() -> None:
     parser.add_argument("--frames", type=int, default=150)
     args = parser.parse_args()
 
-    with open(args.config, "r", encoding="utf-8") as fh:
+    with open(args.config, encoding="utf-8") as fh:
         cfg = yaml.safe_load(fh)
 
     # 应用演示覆盖（深拷贝式合并）

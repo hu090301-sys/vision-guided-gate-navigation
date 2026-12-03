@@ -1,0 +1,67 @@
+# 无人机自主穿环 —— 全局配置（Raspberry Pi 5）
+app:
+  mode: demo                # demo / sitl / real
+  log_level: INFO
+
+safety:
+  simulation_mode: true     # 可留空由 app.mode 推断
+  allow_real_arm: false
+  allow_real_takeoff: false
+
+mavlink:
+  mode: mock                # mock / sitl
+  connection_string: "udp:127.0.0.1:14550"   # real 时改为 serial:/dev/ttyACM0
+  system_id: 255
+  component_id: 190
+  target_system: 1
+  target_component: 1
+
+mission:
+  takeoff_alt_m: 1.5
+  search_timeout_s: 15.0
+  align_tolerance_px: 30
+  pass_duration_s: 2.0
+  land_timeout_s: 20.0
+
+demo:
+  takeoff_alt_m: 1.5
+  takeoff_speed: 0.8
+  land_speed: 0.6
+  drone_xy_speed: 40.0
+  ring_walk_speed: 8.0
+  ring_walk_range: 160.0
+  align_tolerance_px: 22
+  search_retry_max: 3
+  search_timeout_s: 4.0
+  align_timeout_s: 10.0
+  pass_duration_s: 1.8
+  ring_radius: 90
+  ring_thickness: 18
+  ring_appear_delay: 2.0
+
+vision:
+  camera:
+    mode: mock              # mock / usb / csi / auto / orbbec
+    index: 0
+    width: 640
+    height: 480
+    fps: 30
+    orbbec:
+      device_id: ""
+      color_width: 640
+      color_height: 480
+      color_fps: 30
+      depth_width: 640
+      depth_height: 480
+      depth_fps: 30
+  red_ring:
+    h1_low: 0
+    h1_high: 10
+    h2_low: 160
+    h2_high: 179
+    s_low: 80
+    v_low: 80
+    min_radius_px: 10
+    max_radius_px: 400
+    min_circularity: 0.65
+    morph_kernel: 5

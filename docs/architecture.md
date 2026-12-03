@@ -1,0 +1,172 @@
+# 系统架构
+
+> `README.md` 架构图的展开。核心设计原则：**分层解耦 + 分层闭环**。
+> 本文以主栈（`main.py` + `src/` + `vision/` + `mission/`）为准；早期栈（`perception/` `control/` `communication/`）的差异在 §8 单独说明。
+
+## 1. 分层架构总览
+
+系统按**时间尺度**与**抽象层次**分为五层，各层通过明确接口解耦：
+
+```
+┌────────────────────────────────────────────────────────────────┐
+│ L5 地面站        Mission Planner / QGC（调参、遥测、飞行计划）   │
+│                  MAVLink over USB-C / 433MHz 遥测                │
+├────────────────────────────────────────────────────────────────┤
+│ L4 机载决策      Raspberry Pi 5 + Ubuntu                         │
+│                  ├─ 感知：vision/ring_detector（双段 HSV 红环）    │
+│                  ├─ 任务：mission/sitl_mission（11 状态机）       │
+│                  ├─ 控制：src/visual_servo（四路 PID）            │
+│                  └─ 通讯：src/mavlink_sitl（pymavlink）           │
+│                  MAVLink over UART (Telem2, 115200 baud)         │
+├────────────────────────────────────────────────────────────────┤
+│ L3 飞控          Kakute H7 (STM32H743) + ArduPilot               │
+│                  ├─ 姿态/位置内环：400Hz                          │
+│                  ├─ 传感器：IMU + 气压计（无 GPS 定高）           │
+│                  └─ 执行：电调 → 四电机                            │
+├────────────────────────────────────────────────────────────────┤
+│ L2 执行层        四合一电调 + 四无刷电机                          │
+├────────────────────────────────────────────────────────────────┤
+│ L1 本体          四旋翼机架（含相机安装）                         │
+└────────────────────────────────────────────────────────────────┘
+```
+
+**关键设计决策：机载电脑只发「速度指令」，不碰姿态内环。**
+上层（L4）以固定频率（`mission.loop_hz`，默认 15 Hz）输出机体坐标系速度设定点 `(vx, vy, vz, yaw_rate)`，
+姿态解算与电机混合完全由飞控（L3）以 400+ Hz 完成。
+这样即使上层崩溃，飞机仍能自稳悬停——这是 fail-safe 的架构基础。
+
+## 2. 数据流（一次完整闭环，主栈）
+
+```
+相机（MockCamera / USB / CSI / Orbbec）→ 640×480 BGR 帧
+   │
+   ▼
+[感知] vision/ring_detector
+   │  双段 HSV 阈值并集 → 形态学 → 轮廓 → 筛选 → 选优
+   │  RingDetection{found, center_xy, radius}
+   ▼
+[任务] mission/sitl_mission（11 状态）
+   │  当前状态 + phase（'search' / 'align' / 'pass'）
+   ▼
+[控制] src/visual_servo（四路 PID）
+   │  (vx, vy, vz, yaw_rate)   MAV_FRAME_BODY_NED
+   ▼
+[通讯] src/mavlink_sitl.send_velocity_body
+   │  SET_POSITION_TARGET_LOCAL_NED, type_mask = 0x1C7
+   │  MAVLink over UART Telem2
+   ▼
+[飞控] ArduPilot GUIDED 模式 → 姿态内环 → 电机
+   │
+   ▼
+[反馈] 遥测守护线程：HEARTBEAT / ATTITUDE / 全球位置 / 相对高度 → 控制器（闭环）
+```
+
+## 3. 坐标系
+
+| 坐标系 | 轴定义 | 用途 |
+| :--- | :--- | :--- |
+| 图像系 | x 右 / y 下（像素） | 环检测结果、视觉伺服误差输入 |
+| 机体系 (FRD) | X 前 / Y 右 / Z 下 | 速度指令，`MAV_FRAME_BODY_NED` |
+| 导航系 (NED) | X 北 / Y 东 / Z 下 | 飞控内部位置控制 |
+
+主栈不显式解相机位姿：像素误差直接经 PID 映射为机体系速度，由飞控完成机体→导航系的转换。
+
+早期栈多一个**相机系 → 机体系**的显式变换（X右/Y下/Z前 → X前/Y右/Z下）。两者是**坐标轴置换** `(x_c, y_c, z_c) → (z_c, x_c, y_c)` 而不是旋转；把置换误当俯仰旋转会让前向速度指令反向。实现见 `perception/pose_estimator.py`。
+
+## 4. 控制策略
+
+### 4.1 外环（机载，`mission.loop_hz`）
+
+四个独立 PID 通道（`src/visual_servo.py`），输出语义为 MAV_FRAME_BODY_NED：
+
+| 通道 | 误差输入 | 输出 | 说明 |
+| :--- | :--- | :--- | :--- |
+| `pid_x` | 环心的水平像素误差 `ex` | vx（前向速度） | 叠加阶段前馈：`align` 用 `align_forward_vel`，`pass` 用 `pass_forward_vel` |
+| `pid_y` | 环心的垂直像素误差 `ey` | vy（右向速度） | 图像 y 向下，输出取反 |
+| `pid_z` | 高度误差 `alt_error` | vz（垂直速度） | 仅在搜索阶段盲飞时生效 |
+| `pid_yaw` | 水平像素误差 `ex` | yaw_rate（偏航角速度） | 搜索时状态机直接给固定 0.3 rad/s 扫描 |
+
+无视觉时按阶段分支：
+- `phase='pass'`：下发放前馈的前飞速度（穿环不依赖视觉）；
+- `phase='search'`：只输出高度保持 vz；
+- `phase='align'`（真正丢目标）：全零，失效安全。
+
+### 4.2 PID 的工程化处理（`src/pid_controller.py`）
+
+- **抗积分饱和 (anti-windup)**：积分项限幅
+- **微分低通**：对误差差分做一阶低通，抑制噪声放大
+- **死区 (deadband)**：误差小于阈值时输出 0；进入死区的瞬间复位对应 PID 的微分/积分记忆，避免边缘速度跳变
+- **dt 钳位**：下限 0.001 s，防除零
+- **限幅**：所有输出 clip 到安全速度范围
+
+### 4.3 内环（飞控，400+ Hz）
+
+ArduPilot 原生控制律接收速度指令后完成姿态解算与电机混合。本项目**不改内环**，只整定外环参数——这是"分层解耦"的工程体现。
+
+## 5. 状态机：11 状态 SITL 任务（`mission/sitl_mission.py`）
+
+```
+IDLE → CONNECT → SET_GUIDED → ARM → TAKEOFF → SEARCH_RING
+      → ALIGN_RING → PASS_RING → LAND → FINISH
+      任意阶段异常 / 安全栅栏触发 → ABORT
+```
+
+| 状态 | 行为 | 迁移条件 |
+| :--- | :--- | :--- |
+| IDLE / CONNECT | 等待 HEARTBEAT（10 s 超时） | 链路就绪 |
+| SET_GUIDED / ARM | 切 GUIDED 模式、解锁（经安全栅栏） | 模式确认、解锁成功 |
+| TAKEOFF | 下发起飞高度 `takeoff_alt_m` | 相对高度 ≥ 0.9 × 目标高度 |
+| SEARCH_RING | 检测环；未检出则以 0.3 rad/s 偏航扫描并保持高度 | 检出 → ALIGN_RING；超时重试次数用尽 → ALIGN_RING |
+| ALIGN_RING | 像素误差 → PID → 速度指令 | 连续 `align_consecutive_frames` 帧误差在容差内，或超时 → PASS_RING |
+| PASS_RING | 盲飞前馈前飞 | 持续 `pass_timeout_s` → LAND |
+| LAND | 以 0.2 m/s 下降 | 相对高度 < 0.1 m 或 `land_timeout_s` 超时 → FINISH |
+| FINISH / ABORT | 终态 | — |
+
+超时兜底意味着状态机不会在任何阶段无限等待；超时后的迁移方向（继续推进或中止）由 `SitlMissionParams` 决定。
+
+另有 `mission/state_machine.py`：10 状态的通用任务机 + `DemoSimulation`（环位置做高斯随机游走，用于零硬件演示，`python main.py --demo`）。
+
+## 6. 安全设计（`src/safety.py`）
+
+三道栅栏，默认保守：
+
+1. **`require_simulation`**：demo / sitl 模式下 `simulation_mode=True`，禁止真实解锁
+2. **`guard_arm`**：真实解锁前检查 `allow_real_arm` 显式开启
+3. **`guard_takeoff`**：真实起飞前检查 `allow_real_takeoff` 显式开启
+
+MAVLink 层配套：连接 10 s 超时、指令 ACK 5 s 超时、遥测快照读写加 `threading.Lock`、后台线程看门狗。
+
+## 7. 硬件抽象（`src/camera_factory.py` / `src/controller_factory.py`）
+
+| 维度 | 可选实现 | 用途 |
+| :--- | :--- | :--- |
+| 相机 | `MockCamera` / `RealCamera`(USB、CSI) / `OrbbecCamera` | 前者零硬件自检，后两者真机 |
+| 控制器 | `MavlinkController`(Mock) / `SitlController`(SITL 与真机串口) | 同一套任务机可分别对接 Mock、仿真器、真机 |
+
+同一套任务机与控制代码能在三种目标上运行，是单元测试可以脱离硬件覆盖任务逻辑的前提。
+
+## 8. 早期栈（`perception/` `control/` `communication/`）
+
+早期栈走的是另一条感知路线，保留作参考：
+
+```
+GateDetector（橙色单段 HSV + 椭圆拟合）→ PoseEstimator（cv2.solvePnP）
+   → 五状态机 SEARCH / APPROACH / ALIGN / TRAVERSE / HOLD
+   → 纯比例视觉伺服 → mavlink_bridge（type_mask = 0x07C7）
+```
+
+| 维度 | 早期栈 | 主栈 |
+| :--- | :--- | :--- |
+| 感知 | PnP 解 3D 位姿与距离 | 像素误差直接入控制环 |
+| 控制 | 纯比例 | 四路 PID + 前馈 + 死区复位 |
+| 任务 | 五状态（含 HOLD） | 11 状态，含起飞/降落/ABORT |
+| 安全 | 不自动解锁 | `SafetyConfig` 三道栅栏 |
+
+## 9. 为什么这个架构横跨 ECE 子领域
+
+- **嵌入式系统**：STM32H743 飞控 + Raspberry Pi 5 机载电脑的分层协同，UART/MAVLink 异构通信
+- **控制理论**：四路 PID 视觉伺服（抗饱和、微分低通、死区复位）+ 有限状态机
+- **计算机视觉**：双段 HSV 分割、轮廓/椭圆拟合；（早期栈）单目 PnP 位姿估计与坐标变换
+- **系统集成**：硬件选型（F722→H7 的协议/Flash 约束分析）、fail-safe、硬件抽象层
+
+从感知到执行构成一个完整的信息物理系统 (cyber-physical system) 闭环。

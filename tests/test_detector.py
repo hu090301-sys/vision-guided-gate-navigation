@@ -1,8 +1,6 @@
 """环检测与 PnP 位姿估计单元测试（合成图，无需硬件）。"""
 
 import numpy as np
-import pytest
-
 from perception.gate_detector import GateDetector
 from perception.pose_estimator import PoseEstimator
 from scripts.generate_test_gate import make_gate_image

@@ -17,7 +17,6 @@ solvePnP 的二义性：单个平面圆可能解出前后两个位置。这里�
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Optional, Tuple
 
 import cv2
 import numpy as np
@@ -32,7 +31,7 @@ class GatePose:
     # 环心在机体坐标系的位置 (m)，FRD：前、右、下
     position_body: np.ndarray
     # 环心在 NED 导航系的位置 (m)；仅有姿态遥测时才有意义
-    position_ned: Optional[np.ndarray]
+    position_ned: np.ndarray | None
     # 环面法向量在机体坐标系的单位向量
     normal_body: np.ndarray
     # 到环心的欧氏距离 (m)
@@ -110,7 +109,7 @@ class PoseEstimator:
 
     # ------------------------------------------------------------------
     def estimate(self, det: GateDetection,
-                 attitude_quaternion: Optional[np.ndarray] = None) -> Optional[GatePose]:
+                 attitude_quaternion: np.ndarray | None = None) -> GatePose | None:
         """
         从检测结果估计环位姿。
 

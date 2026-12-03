@@ -22,7 +22,7 @@ echo "启动后另开终端运行:"
 echo "  python scripts/run_navigation.py --source video --video data/test_gate.mp4 --link sitl"
 
 cd "$ARDUPILOT_DIR/Tools/autotest"
-python sim_vehicle.py -v ArduPilot \
+python sim_vehicle.py -v ArduCopter \
     --model "${1:-quad}" \
     --add-param-file="$(dirname "$0")/gazebo_world/gate_sitl.parm" \
     --out=udp:127.0.0.1:14550 \

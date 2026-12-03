@@ -1,0 +1,118 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vision-guided-gate-navigation"
+version = "1.0.0"
+description = "Vision-based autonomous ring/gate traversal for a quadrotor: a layered MAVLink-guided navigation stack (perception → decision → control → actuation)."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "hu090301-sys", email = "hu090301@gmail.com" }]
+keywords = [
+    "ardupilot",
+    "mavlink",
+    "visual-servoing",
+    "computer-vision",
+    "pnp",
+    "quadrotor",
+    "uav",
+    "sitl",
+    "autonomous-navigation",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "Intended Audience :: Education",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Image Recognition",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+
+# 运行核心依赖：视觉感知 + MAVLink 通讯 + 配置
+dependencies = [
+    "opencv-python>=4.9.0",
+    "numpy>=1.26.0",
+    "pymavlink>=2.4.40",
+    "PyYAML>=6.0.1",
+]
+
+[project.optional-dependencies]
+# 测试与演示所需的额外依赖
+dev = [
+    "pytest>=8.0.0",
+    "pytest-cov>=5.0.0",
+    "Pillow>=10.0.0",
+    "ruff>=0.5.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/hu090301-sys/vision-guided-gate-navigation"
+Repository = "https://github.com/hu090301-sys/vision-guided-gate-navigation"
+Issues = "https://github.com/hu090301-sys/vision-guided-gate-navigation/issues"
+
+# 本仓库是"应用/研究代码"，不是要 pip 发布的库，故不设 packages 自动发现，
+# 依赖通过 requirements.txt 或 `pip install -e .[dev]` 安装。
+[tool.setuptools]
+py-modules = []
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+python_files = ["test_*.py"]
+# 让 pytest 能从仓库根目录导入 src/vision/mission/perception/control/communication
+pythonpath = ["."]
+
+[tool.coverage.run]
+source = ["src", "vision", "mission", "perception", "control", "communication"]
+omit = [
+    "tests/*",
+    "scripts/*",
+    "main.py",
+    # 以下为硬件/网络粘合层，需真实飞控/摄像头/网络环境，
+    # 无法在无硬件单元测试中覆盖（属集成测试范畴）：
+    "communication/mavlink_bridge.py",
+    "src/camera_real.py",
+    "src/mavlink_sitl.py",
+]
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "if TYPE_CHECKING:",
+    "if __name__ == .__main__.:",
+    "raise NotImplementedError",
+]
+show_missing = true
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+src = ["src", "vision", "mission", "perception", "control", "communication", "scripts", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle errors
+    "F",   # pyflakes
+    "W",   # pycodestyle warnings
+    "I",   # isort (import ordering)
+    "UP",  # pyupgrade
+    "B",   # flake8-bugbear
+    "SIM", # flake8-simplify
+]
+ignore = [
+    "E501",  # 行长度交由 formatter 处理
+    "B008",  # 允许函数调用里默认参数（FastAPI/配置类常见）
+    "SIM105",  # try-except-pass 在嵌入式通讯层更清晰，不强制 contextlib.suppress
+    "SIM102",  # 保留显式嵌套 if，通讯状态判断可读性优先
+]
+
+[tool.ruff.lint.per-file-ignores]
+# 生成脚本与演示脚本允许更宽松（含裸 sys.path 操作）
+"scripts/*.py" = ["E402", "F401"]
+"tests/*.py" = ["E402"]

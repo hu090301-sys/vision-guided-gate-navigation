@@ -20,11 +20,9 @@ from __future__ import annotations
 import logging
 import time
 from dataclasses import dataclass
-from typing import Optional
-
-from pymavlink import mavutil
 
 from control.visual_servo import VelocityCommand
+from pymavlink import mavutil
 
 logger = logging.getLogger(__name__)
 
@@ -33,9 +31,9 @@ logger = logging.getLogger(__name__)
 class Telemetry:
     """最近一次收到的飞控遥测。"""
 
-    attitude_q: Optional[list] = None       # [w, x, y, z]
-    position_ned: Optional[list] = None     # [x, y, z] m
-    velocity_ned: Optional[list] = None     # [vx, vy, vz] m/s
+    attitude_q: list | None = None       # [w, x, y, z]
+    position_ned: list | None = None     # [x, y, z] m
+    velocity_ned: list | None = None     # [vx, vy, vz] m/s
     armed: bool = False
     mode: str = "UNKNOWN"
     battery_pct: int = -1
@@ -59,7 +57,7 @@ class MAVLinkBridge:
         else:
             raise ValueError(f"未知的 link.mode: {self.mode}")
 
-        self.master: Optional[mavutil.mavlink_connection] = None
+        self.master: mavutil.mavlink_connection | None = None
         self.telemetry = Telemetry()
         self._guided_confirmed = False
 

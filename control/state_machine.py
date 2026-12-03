@@ -22,9 +22,9 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass, field
 from enum import Enum, auto
-from typing import Optional
 
 from perception.pose_estimator import GatePose
+
 from .visual_servo import VelocityCommand, VisualServo
 
 
@@ -44,10 +44,10 @@ class StateContext:
     state: FlightState = FlightState.SEARCH
     state_since: float = field(default_factory=time.monotonic)
     gates_passed: int = 0
-    last_pose: Optional[GatePose] = None
-    lost_since: Optional[float] = None
-    traverse_since: Optional[float] = None
-    search_since: Optional[float] = None
+    last_pose: GatePose | None = None
+    lost_since: float | None = None
+    traverse_since: float | None = None
+    search_since: float | None = None
     task_started: float = field(default_factory=time.monotonic)
     reason: str = ""
 
@@ -77,7 +77,7 @@ class NavigationStateMachine:
         self.ctx.reason = reason
 
     # ------------------------------------------------------------------
-    def update(self, pose: Optional[GatePose]) -> VelocityCommand:
+    def update(self, pose: GatePose | None) -> VelocityCommand:
         """
         每个控制周期调用一次。
 

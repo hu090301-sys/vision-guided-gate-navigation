@@ -44,13 +44,14 @@ from control.state_machine import FlightState, NavigationStateMachine  # noqa: E
 from control.visual_servo import VisualServo  # noqa: E402
 from perception.gate_detector import GateDetector  # noqa: E402
 from perception.pose_estimator import PoseEstimator  # noqa: E402
+
 from scripts.generate_test_gate import make_gate_image  # noqa: E402
 
 logger = logging.getLogger("navigation")
 
 
 def load_config(path: str) -> dict:
-    with open(path, "r", encoding="utf-8") as fh:
+    with open(path, encoding="utf-8") as fh:
         return yaml.safe_load(fh)
 
 
@@ -182,10 +183,9 @@ def main() -> int:
             cmd = fsm.update(pose)
 
             # 4) 通讯
-            sent = False
             if bridge is not None:
                 bridge.poll()
-                sent = bridge.send_velocity(cmd)
+                bridge.send_velocity(cmd)
             if bridge is None and time.monotonic() - last_log > 1.0:
                 logger.info("[DRY-RUN] cmd=%s state=%s gates=%d",
                             cmd.as_list(), fsm.ctx.state.name, fsm.ctx.gates_passed)

@@ -1,0 +1,19 @@
+# Shell scripts must keep LF line endings — CRLF breaks the shebang on Linux.
+*.sh text eol=lf
+#
+# Python and docs are fine with git's platform default, but pin LF for
+# deterministic diffs across Windows/Linux contributors.
+*.py text eol=lf
+*.md text eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf
+*.cpp text eol=lf
+*.h text eol=lf
+
+# Text config files — pin LF for cross-platform consistency
+*.toml text eol=lf
+*.txt text eol=lf
+*.gitignore text eol=lf
+*.gitattributes text eol=lf
+.editorconfig text eol=lf
+LICENSE text eol=lf

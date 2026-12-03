@@ -9,5 +9,14 @@ logs/
 data/*.mp4
 tests/gate_test.jpg
 *.log
+!docs/sitl/*.log
+!docs/sitl/*.tlog
+!docs/sitl/*.bin
 .DS_Store
 Thumbs.db
+
+# 覆盖率
+.coverage
+coverage.xml
+htmlcov/
+
