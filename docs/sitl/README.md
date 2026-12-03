@@ -2,6 +2,14 @@
 
 这里保存 `main.py --sitl` 对**真实 ArduPilot SITL 实例**跑完整 11 状态任务时留下的遥测记录。
 
+| 运行 | 感知源 | 遥测 |
+| :--- | :--- | :--- |
+| 2026-12-03 端到端验证 | MockCamera（合成红环） | `2026-12-03_sitl_end_to_end.*` |
+| 2026-12-03 真实感知进闭环 | `VideoCamera`（测试门视频） | `2026-12-03_sitl_real_perception.*` |
+
+`trials.json` 是 5 次冷启动重复试验的结果（5/5 到 `FINISH`）；
+`figures/` 由 [`scripts/analyze_telemetry.py`](../../scripts/analyze_telemetry.py) 从 tlog 生成。
+
 ## 2026-12-03：端到端验证运行
 
 | 文件 | 内容 |
@@ -31,6 +39,24 @@ IDLE → CONNECT → SET_GUIDED → ARM → TAKEOFF → SEARCH_RING
 | 相对高度剖面 | min −0.01 m → max 1.56 m → 末值 0.10 m |
 
 起飞目标高度 1.5 m（`config.yaml` 的 `mission.takeoff_alt_m`），高度剖面与之吻合。
+
+### 曲线与指标
+
+由 [`scripts/analyze_telemetry.py`](../../scripts/analyze_telemetry.py) 从 tlog 解出：
+
+![altitude](figures/altitude.png)
+
+![velocity](figures/velocity.png)
+
+完整指标见 [`figures/metrics.json`](figures/metrics.json)，可读摘要见 [`figures/report.md`](figures/report.md)；
+汇总与测量口径见 [`docs/results.md`](../results.md)。
+
+复现：
+
+```bash
+python scripts/analyze_telemetry.py docs/sitl/<run>.tlog \
+    --mission-log docs/sitl/<run>.log --out docs/sitl/figures
+```
 
 ### 复现
 

@@ -25,5 +25,8 @@ Pillow>=10.0.0
 pytest>=8.0.0
 pytest-cov>=5.0.0
 
+# 遥测出图（scripts/analyze_telemetry.py）
+matplotlib>=3.8.0
+
 # 代码质量
 ruff>=0.5.0
