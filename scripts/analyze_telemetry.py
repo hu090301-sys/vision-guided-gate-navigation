@@ -3,10 +3,14 @@
 analyze_telemetry.py —— 把 tlog 遥测变成可量化的指标与图
 
 用途：把一次 `main.py --sitl` 运行的原始链路日志，收敛成可以直接写进
-文档/申请材料的数字与曲线，避免"只有叙述、没有测量"。
+文档的数字与曲线，避免"只有叙述、没有测量"。
 
     python scripts/analyze_telemetry.py docs/sitl/xxx.tlog \
-        --mission-log docs/sitl/xxx.log --out docs/sitl/figures
+        --mission-log docs/sitl/xxx.log --mission-log-utc-offset 8 --out docs/sitl/figures
+
+    --mission-log-utc-offset 是任务日志写入机器的时区（小时）。日志里的时间是
+    不带时区的本地时间，分析与运行不在同一时区时必须给出；对不上时脚本会
+    告警并忽略任务日志，而不是画出一张状态标记错位的图。
 
 输出：
     <out>/metrics.json      全部指标（机器可读）
@@ -18,7 +22,7 @@ analyze_telemetry.py —— 把 tlog 遥测变成可量化的指标与图
     - 报文统计按 tlog 原始记录计数（含本端下行指令）
     - 高度取 GLOBAL_POSITION_INT.relative_alt
     - 速度设定点取 SET_POSITION_TARGET_LOCAL_NED（MAV_FRAME_BODY_NED）
-    - 状态迁移取 mission 文本日志里 "[X] -> X" 那行的本地时间戳
+    - 状态迁移取 mission 文本日志里 "[X] -> X" 那行的时间戳（本地时间，时区由 --mission-log-utc-offset 指明）
 """
 
 from __future__ import annotations
@@ -27,9 +31,15 @@ import argparse
 import json
 import re
 import struct
+import sys
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone, tzinfo
 from pathlib import Path
+
+# 任务文本日志里的时间戳不带时区。它和 tlog 记录的是同一次运行，所以首个状态
+# 事件与遥测首帧本该只差零点几秒；相差超过这个数，一定是时区解释错了或者
+# 两个文件不是同一次运行，不能当成立对齐后的结果画出来。
+_MAX_LOG_SKEW_S = 600.0
 
 # COMMAND_LONG.command → 可读名（本项目实际用到的）
 CMD_NAMES = {
@@ -109,19 +119,26 @@ def parse_messages(path: Path):
     return out
 
 
-def parse_mission_log(path: Path):
-    """从任务文本日志抽出状态迁移时刻（本地时间 → 状态名）。"""
+def parse_mission_log(path: Path, tz: tzinfo | None = None):
+    """从任务文本日志抽出状态迁移时刻（→ 状态名）。
+
+    日志里的时间是**写入机器的本地时间，且不带时区**。tz 指明它是哪个时区的
+    时间，例如 timezone(timedelta(hours=8))。不给则按本机时区解释——只有
+    "分析与运行在同一台机器、同一时区"时才成立；换一台机器出图就会整体错位。
+    """
     events = []
     for line in path.read_text(encoding="utf-8").splitlines():
         m = _STATE_RE.match(line.strip())
         if not m:
             continue
         t = datetime.strptime(f"{m.group(1)}.{m.group(2)}", "%Y-%m-%d %H:%M:%S.%f")
-        events.append((t, m.group(4)))
+        events.append((t.replace(tzinfo=tz), m.group(4)))
     return events
 
 
-def analyse(tlog: Path, mission_log: Path | None) -> dict:
+def analyse(tlog: Path, mission_log: Path | None = None,
+            mission_log_tz: tzinfo | None = None) -> dict:
+    """mission_log_tz：任务日志时间戳所在的时区（见 parse_mission_log）。"""
     msgs = parse_messages(tlog)
     if not msgs:
         raise SystemExit(f"no messages parsed from {tlog}")
@@ -131,13 +148,30 @@ def analyse(tlog: Path, mission_log: Path | None) -> dict:
     alts, alt_ts = [], []
     vel, vel_ts = [], []
 
-    events = parse_mission_log(mission_log) if (mission_log and mission_log.exists()) else []
+    events = (parse_mission_log(mission_log, mission_log_tz)
+              if (mission_log and mission_log.exists()) else [])
+    warnings: list[str] = []
+
+    # 任务日志是本地时间、tlog 是 epoch 微秒，必须用绝对时间对齐，
+    # 不能各自从 0 起算，否则状态带会相对曲线整体错位。
+    # 对齐之前先核对两者确实是同一次运行；对不上就只当没有任务日志，
+    # 并把原因说出来——悄悄画一张状态标记飞到几小时外的图，比没有图更糟。
+    aligned = bool(events)
+    if events:
+        skew = events[0][0].timestamp() - msgs[0][0] / 1.0e6
+        if abs(skew) > _MAX_LOG_SKEW_S:
+            aligned = False
+            side = "晚于" if skew > 0 else "早于"
+            warnings.append(
+                f"任务日志与遥测对不上：首个状态事件{side}遥测首帧 {abs(skew):.0f} s，"
+                "已忽略任务日志。两者应来自同一次运行；若只是时区不对，用 "
+                "--mission-log-utc-offset 指明日志所在时区（如 UTC+8 传 8）。")
 
     # t=0 取"遥测首帧"与"任务首事件"中更早者。
     # 任务先打一行状态迁移、再开 tlog，两者会差零点几秒，
     # 否则图例里会出现 CONNECT @ -0.2s 这种像是出错的负时间。
     t0 = msgs[0][0] / 1.0e6
-    if events:
+    if aligned:
         t0 = min(t0, events[0][0].timestamp())
 
     for ts, msg in msgs:
@@ -196,19 +230,18 @@ def analyse(tlog: Path, mission_log: Path | None) -> dict:
         }
 
     states = []
-    if events:
-        # 任务日志是本地时间、tlog 是 epoch 微秒，必须用绝对时间对齐，
-        # 不能各自从 0 起算，否则状态带会相对曲线整体错位。
-        for t_local, name in events:
+    if aligned:
+        for t_abs, name in events:
             states.append({
-                "t_s": round(t_local.timestamp() - t0, 2),
+                "t_s": round(t_abs.timestamp() - t0, 2),
                 "state": name,
             })
-        metrics["state_path"] = [s for _, s in events]
+        metrics["state_path"] = [name for _, name in events]
         metrics["state_count"] = len(events)
 
     return {
         "metrics": metrics,
+        "warnings": warnings,
         "series": {
             "alt_t": alt_ts, "alt": alts,
             "vel_t": vel_ts, "vel": vel,
@@ -304,11 +337,15 @@ def write_text(path: Path, text: str) -> None:
 
 def write_report(result: dict, out_dir: Path) -> Path:
     m = result["metrics"]
+    # 任务日志对齐上时，t=0 取"任务首事件"与"遥测首帧"中更早者；
+    # 否则只有遥测可用。报告里必须写明是哪一种，两个口径的数值不同。
+    aligned = "state_path" in m
+    origin = "从任务首个事件与遥测首帧中更早者起算" if aligned else "遥测首帧到末帧"
     lines = [
         "# 遥测量化结果",
         "",
         f"- 来源：`{m['source']}`",
-        f"- 时间轴时长：**{m['duration_s']} s**（从任务首个事件与遥测首帧中更早者起算）",
+        f"- 时间轴时长：**{m['duration_s']} s**（{origin}）",
         f"- 遥测跨度：**{m['telemetry_span_s']} s**（遥测首帧到末帧），报文 **{m['total_messages']}** 条",
         f"- 速度设定点：**{m['velocity_setpoints']}** 条",
         f"- 解锁尝试：**{m['arm_attempts']}** 次（含陀螺稳定期的拒绝重试）",
@@ -319,6 +356,8 @@ def write_report(result: dict, out_dir: Path) -> Path:
             f"- 相对高度：min **{a['min']} m** → max **{a['max']} m** → 末值 **{a['final']} m**")
     if "state_path" in m:
         lines.append(f"- 状态路径：`{' → '.join(m['state_path'])}`")
+    for w in result.get("warnings", []):
+        lines += ["", f"> ⚠️ {w}"]
     lines += ["", "## 指令序列", ""]
     # 连续同名指令合并，避免 150 条 ARM_DISARM 刷屏
     i = 0
@@ -345,10 +384,18 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("tlog", type=Path)
     ap.add_argument("--mission-log", type=Path, default=None,
                     help="任务文本日志，用于在图上标状态迁移")
+    ap.add_argument("--mission-log-utc-offset", type=float, default=None,
+                    help="任务日志时间戳所在的时区，单位小时（UTC+8 传 8，"
+                         "UTC-5 传 -5）。不给则按本机时区解释；分析与运行不在"
+                         "同一时区时必须指明，否则状态标记会整体错位而被忽略")
     ap.add_argument("--out", type=Path, default=Path("docs/sitl/figures"))
     args = ap.parse_args(argv)
 
-    result = analyse(args.tlog, args.mission_log)
+    tz = (timezone(timedelta(hours=args.mission_log_utc_offset))
+          if args.mission_log_utc_offset is not None else None)
+    result = analyse(args.tlog, args.mission_log, tz)
+    for w in result["warnings"]:
+        print(f"warning: {w}", file=sys.stderr)
     args.out.mkdir(parents=True, exist_ok=True)
 
     write_text(args.out / "metrics.json",

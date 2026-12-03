@@ -46,7 +46,8 @@ python scripts/benchmark_vision.py --source camera --frames 300 --json pi5.json
 
 ```bash
 python scripts/analyze_telemetry.py docs/sitl/2026-12-03_sitl_end_to_end.tlog \
-    --mission-log docs/sitl/2026-12-03_sitl_end_to_end.log --out docs/sitl/figures
+    --mission-log docs/sitl/2026-12-03_sitl_end_to_end.log --mission-log-utc-offset 8 \
+    --out docs/sitl/figures
 ```
 
 | 指标 | 数值 |
@@ -101,8 +102,8 @@ python scripts/run_sitl_trials.py --trials 5 \
 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest tests/ -q
 ```
 
-**152 个用例**：无摄像头环境下 152 passed；本机存在真实 `/dev/video*` 时
-3 个「无硬件」用例按前提跳过（93 passed + 3 skipped）。CI 覆盖 3 个 Python 版本 + ruff + 覆盖率。
+**156 个用例**：无摄像头环境下 156 passed；本机存在真实 `/dev/video*` 时
+3 个「无硬件」用例按前提跳过（153 passed + 3 skipped）。CI 覆盖 3 个 Python 版本 + ruff + 覆盖率。
 
 ## 5. 测量抓到的真缺陷：测试素材与检测器颜色脱节
 

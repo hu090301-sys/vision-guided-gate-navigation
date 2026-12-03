@@ -55,8 +55,10 @@ IDLE → CONNECT → SET_GUIDED → ARM → TAKEOFF → SEARCH_RING
 
 ```bash
 python scripts/analyze_telemetry.py docs/sitl/<run>.tlog \
-    --mission-log docs/sitl/<run>.log --out docs/sitl/figures
+    --mission-log docs/sitl/<run>.log --mission-log-utc-offset 8 --out docs/sitl/figures
 ```
+
+`--mission-log-utc-offset` 是任务日志写入机器的时区（小时）。日志里的时间是不带时区的本地时间，入库的这批日志写于 UTC+8；在与运行不同时区的机器上出图必须给出它，否则脚本会因任务日志与遥测对不上而告警并忽略任务日志。
 
 ### 复现
 
