@@ -1,6 +1,7 @@
 {
   "source": "docs/sitl/2026-12-03_sitl_end_to_end.tlog",
   "duration_s": 31.91,
+  "telemetry_span_s": 31.67,
   "total_messages": 8872,
   "message_types": {
     "RAW_IMU": 316,

@@ -52,7 +52,7 @@ python scripts/analyze_telemetry.py docs/sitl/2026-12-03_sitl_end_to_end.tlog \
 | 指标 | 数值 |
 | :--- | :--- |
 | 状态路径 | `CONNECT → SET_GUIDED → ARM → TAKEOFF → SEARCH_RING → ALIGN_RING → PASS_RING → LAND → FINISH` |
-| 时长 | 31.67 s |
+| 遥测跨度（首帧 → 末帧） | 31.67 s（图上时间轴从任务首个事件起算，为 31.91 s） |
 | 链路报文 | 8872 条 |
 | 速度设定点 | 156 条 |
 | 解锁尝试 | 152 次（陀螺稳定期被拒后重试通过） |
@@ -101,7 +101,7 @@ python scripts/run_sitl_trials.py --trials 5 \
 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest tests/ -q
 ```
 
-**103 个用例**：无摄像头环境下 103 passed；本机存在真实 `/dev/video*` 时
+**152 个用例**：无摄像头环境下 152 passed；本机存在真实 `/dev/video*` 时
 3 个「无硬件」用例按前提跳过（93 passed + 3 skipped）。CI 覆盖 3 个 Python 版本 + ruff + 覆盖率。
 
 ## 5. 测量抓到的真缺陷：测试素材与检测器颜色脱节
@@ -167,6 +167,8 @@ python main.py --sitl
 ## 6. 这些数字不说明什么
 
 - **不是**实物自主穿环结果。所有 SITL 运行都跑在仿真飞控上。
+- §2/§3 的运行**早于**后续的加固改动（阶段超时、触地上锁、断链中止）。这些路径目前由单元测试覆盖，
+  对 SITL 重跑之前，本页数字不代表当前代码的飞行收尾行为。
 - §2/§3 用的是 MockCamera（合成红环），验证的是任务机与控制链路；
   §5 的"真实感知进闭环"用的是**合成测试视频**，比 MockCamera 强一档，
   但仍不是真实相机在真实场地的图像。

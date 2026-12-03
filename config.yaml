@@ -23,6 +23,14 @@ mission:
   align_tolerance_px: 30
   pass_duration_s: 2.0
   land_timeout_s: 20.0
+  # 以下只在 main.py --sitl（SitlMission）里生效，留空即用默认值：
+  #   connect_timeout_s: 30.0     # 建链超时，到点转 ABORT
+  #   set_guided_timeout_s: 15.0   # 切 GUIDED 超时
+  #   arm_timeout_s: 60.0          # 解锁超时；冷启动后被拒十几秒属正常，别调太小
+  #   takeoff_timeout_s: 25.0     # 起飞后高度迟迟不到位
+  #   align_consecutive_frames: 5
+  #   blind_pass_on_lost_target    # 不要在这里写死：main.py 按 safety.simulation_mode 填，
+  #                                #   仿真=True（丢目标仍盲飞），真机=False（丢目标即 ABORT）
 
 demo:
   takeoff_alt_m: 1.5

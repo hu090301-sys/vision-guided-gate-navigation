@@ -113,16 +113,23 @@ IDLE → CONNECT → SET_GUIDED → ARM → TAKEOFF → SEARCH_RING
 
 | 状态 | 行为 | 迁移条件 |
 | :--- | :--- | :--- |
-| IDLE / CONNECT | 等待 HEARTBEAT（10 s 超时） | 链路就绪 |
-| SET_GUIDED / ARM | 切 GUIDED 模式、解锁（经安全栅栏） | 模式确认、解锁成功 |
-| TAKEOFF | 下发起飞高度 `takeoff_alt_m` | 相对高度 ≥ 0.9 × 目标高度 |
-| SEARCH_RING | 检测环；未检出则以 0.3 rad/s 偏航扫描并保持高度 | 检出 → ALIGN_RING；超时重试次数用尽 → ALIGN_RING |
-| ALIGN_RING | 像素误差 → PID → 速度指令 | 连续 `align_consecutive_frames` 帧误差在容差内，或超时 → PASS_RING |
-| PASS_RING | 盲飞前馈前飞 | 持续 `pass_timeout_s` → LAND |
-| LAND | 以 0.2 m/s 下降 | 相对高度 < 0.1 m 或 `land_timeout_s` 超时 → FINISH |
-| FINISH / ABORT | 终态 | — |
+| IDLE / CONNECT | 等待 HEARTBEAT（单次 10 s 超时） | 链路就绪；`connect_timeout_s` 内没连上 → ABORT |
+| SET_GUIDED | 切 GUIDED 模式 | 模式确认；`set_guided_timeout_s` 内没确认 → ABORT |
+| ARM | 解锁（经安全栅栏）；冷启动后被拒属正常，会重试 | 解锁成功；`arm_timeout_s` 内没成功 → ABORT |
+| TAKEOFF | 下发起飞高度 `takeoff_alt_m` | 相对高度 ≥ 0.9 × 目标高度；`takeoff_timeout_s` 超时 → ABORT |
+| SEARCH_RING | 检测环；未检出则以 0.3 rad/s 偏航扫描并保持高度 | 检出 → ALIGN_RING；重试次数用尽 → 仿真下 ALIGN_RING，真机下 ABORT |
+| ALIGN_RING | 像素误差 → PID → 速度指令 | 连续 `align_consecutive_frames` 帧误差在容差内 → PASS_RING；对准中丢目标且超时 → 仿真下 PASS_RING，真机下 ABORT |
+| PASS_RING | 盲飞前馈前飞 | 持续 `pass_duration_s` → LAND |
+| LAND | 以 0.2 m/s 下降 | 相对高度 < 0.1 m → 停设定点、上锁 → FINISH；`land_timeout_s` 超时仍在空中 → ABORT 并下发自主降落 |
+| FINISH / ABORT | 终态。ABORT 时进程以非零码退出 | — |
 
-超时兜底意味着状态机不会在任何阶段无限等待；超时后的迁移方向（继续推进或中止）由 `SitlMissionParams` 决定。
+**超时兜底**：每个非终态阶段都有超时，状态机不会在任何阶段无限等待；超时后的迁移方向（继续推进或中止）由 `SitlMissionParams` 决定。冷启动 SITL 时解锁被拒十几秒（陀螺/EKF 稳定期）是正常现象，所以 `arm_timeout_s` 默认给到 60 s；但预检不过时它永远不会成功，到点就中止。
+
+**丢目标后的去向由安全模式决定**（`blind_pass_on_lost_target`，`main.py` 用 `SafetyConfig.simulation_mode` 填）：仿真里没看到环也照样走完"对准超时 → 前馈前飞 → 降落"，用来观察感知失效后的降级路径；真机上没看到环还往前飞 `pass_duration_s`，就是闭着眼撞上去，所以直接 ABORT。
+
+**着陆必须上锁**：LAND 判定触地后先发零速度设定点、再发 `COMPONENT_ARM_DISARM`，然后才进 FINISH。上锁指令没被确认时任务照样结束，但日志里留一行告警——电机可能还在转。
+
+**链路丢失**：飞行途中 `connected` 变假（心跳超时或遥测线程退出，见 §6），当步即转 ABORT 并下发自主降落，不等当前阶段的超时。
 
 另有 `mission/state_machine.py`：10 状态的通用任务机 + `DemoSimulation`（环位置做高斯随机游走，用于零硬件演示，`python main.py --demo`）。
 
@@ -134,7 +141,15 @@ IDLE → CONNECT → SET_GUIDED → ARM → TAKEOFF → SEARCH_RING
 2. **`guard_arm`**：真实解锁前检查 `allow_real_arm` 显式开启
 3. **`guard_takeoff`**：真实起飞前检查 `allow_real_takeoff` 显式开启
 
-MAVLink 层配套：连接 10 s 超时、指令 ACK 5 s 超时、遥测快照读写加 `threading.Lock`、后台线程看门狗。
+MAVLink 层配套：连接 10 s 超时、指令 ACK 5 s 超时、遥测快照读写加 `threading.Lock`。
+
+**心跳失效保护**：`connected` 不只在收到 HEARTBEAT 时置真——超过 5 s 没有心跳就置假，心跳恢复后再置真。只有前者的话，链路一断上层会拿着一份冻住的遥测继续飞。
+
+**遥测线程看门狗**：遥测线程是守护线程，单次收包异常不会把它带死（记一次告警后继续轮询）；线程无论以何种方式退出，`connected` 都会跟着置假。
+
+**ACK 只认"发出之后"到达的**：每条 `COMMAND_LONG` 记下发出时刻，迟到的上一条 ACK 不会被当成本条的结果——否则一次超时之后紧跟的那条指令会被误判成功。
+
+**日志是旁路**：遥测日志（tlog）打不开就降级为不记录并告警，不影响连接与指令链路。
 
 ## 7. 硬件抽象（`src/camera_factory.py` / `src/controller_factory.py`）
 
