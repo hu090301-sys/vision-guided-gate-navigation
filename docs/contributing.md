@@ -41,15 +41,15 @@ pytest tests/ --cov=. --cov-report=term-missing
 硬件粘合层（`mavlink_bridge.py`、`camera_real.py`、`mavlink_sitl.py`）需真实
 飞控/摄像头/网络，属于集成测试范畴，不在单元测试覆盖范围内。
 
+3. 保持遥控器手动接管（接收机 UART1）随时可用
+
+## 待办工作项
+
+需要 Linux + ArduPilot SITL 环境才能做的未完成工作，列在 [`docs/work-queue/`](work-queue/README.md)，
+按编号顺序执行；每个任务自带背景、步骤、完成标准和禁止事项。
+
 ## 提交规范
 
 - 使用清晰的提交信息，前缀约定：`feat:` / `fix:` / `docs:` / `refactor:` / `test:` / `chore:`
 - 一个 commit 只做一件事
 - 推送前确保 `ruff check .` 和 `pytest tests/` 都通过
-
-## 安全红线
-
-涉及真机飞行的改动，必须：
-1. 不修改 `SafetyConfig` 的默认保守行为（`simulation_mode` 默认禁止真实解锁/起飞）
-2. 真机测试拆桨，先做 `DO_MOTOR_TEST` 验证电机转向
-3. 保持遥控器手动接管（接收机 UART1）随时可用
