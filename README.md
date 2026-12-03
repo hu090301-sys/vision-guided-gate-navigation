@@ -15,27 +15,34 @@ A layered, ROS-free autonomous navigation stack for a quadrotor — from percept
 A complete **cyber-physical system** — not a scripted demo — spanning four ECE sub-domains:
 
 - **Embedded systems** — layered STM32H743 flight controller ↔ Raspberry Pi 5 companion computer, UART/MAVLink heterogeneous communication, hardware selection driven by protocol/flash-capacity analysis (F722 → H743).
-- **Control theory** — position-based visual servoing with a four-channel PID (anti-windup, derivative low-pass, deadband with derivative-kick reset), plus an 11-state navigation state machine.
+- **Control theory** — image-based visual servoing (IBVS) with a four-channel PID (anti-windup, derivative low-pass, deadband with derivative-kick reset) mapping pixel error straight to velocity setpoints, plus an 11-state navigation state machine.
 - **Computer vision** — dual-window HSV segmentation (red spans the 0°/180° hue boundary) with contour/ellipse fitting (main stack); monocular PnP pose estimation with ambiguity resolution for GPS-denied navigation (early stack).
 - **Systems integration** — three-tier safety gating, heartbeat/ACK-based fail-safe, and a mock hardware layer that lets the whole mission run without a vehicle.
 
 | Metric | Value |
 | :--- | :--- |
-| Test suite | 91 unit tests, all passing |
+| Test suite | 100 unit tests, all passing |
+| Perception latency | 1.2 ms/frame (synthetic) · 1.9 ms/frame (test gate image), 640×480¹ |
+| Detection rate | 142/180 = 78.9% on the test gate video |
+| End-to-end SITL | full 11-state path to `FINISH`, **5/5** cold-start trials |
+| Real perception in the loop | video → PID → velocity → flight controller, 27.4 s full run |
 | Core algorithm coverage | 75% |
 | Code quality | zero `ruff` violations |
 | CI | 3 Python versions (3.10/3.11/3.12) + lint + coverage |
 | Languages | ~3,700 lines Python + ~665 lines C++ |
 
-📚 **Deeper reading:** [System architecture](docs/architecture.md) · [Design decisions (ADR)](docs/design-decisions.md) · [Contributing](docs/contributing.md)
+¹ measured on an x86-64 dev machine; Raspberry Pi 5 figures pending. See [**Measured results**](docs/results.md).
+
+📚 **Deeper reading:** [**Measured results**](docs/results.md) · [System architecture](docs/architecture.md) · [Design decisions (ADR)](docs/design-decisions.md) · [Contributing](docs/contributing.md)
 
 ## Validation status
 
 - **Physical platform:** the assembled Kakute H7 / ArduPilot quadrotor has been flown successfully.
 - **SITL link:** the ArduPilot SITL environment and its MAVLink link were verified with take-off/land and square-flight scripts (Jan 2026).
-- **Autonomous mission logic:** the 11-state mission, the PID visual servoing and the safety gates are verified by unit tests against a mock vehicle **and** by an end-to-end `main.py --sitl` run against a live ArduPilot SITL instance (2026-12-03), which reached `FINISH` along the full state path and left recorded telemetry in [`docs/sitl/`](docs/sitl/README.md).
-- **Scope:** normal physical flight does not by itself demonstrate physical autonomous gate traversal. No physical autonomous gate-traversal result or measured perception frame rate is claimed here. The SITL run used a mock camera and simulated GPS, so it validates mission/control logic, not physical perception or GPS-denied station keeping.
-- **Tests:** 96 unit tests, all passing on a hardware-less machine (`python -m pytest tests/ -q` → `96 passed`; on a host with a real `/dev/video*` the three no-hardware camera cases skip). CI covers 3 Python versions + lint + coverage.
+- **Autonomous mission logic:** the 11-state mission, the PID visual servoing and the safety gates are verified by unit tests against a mock vehicle **and** by an end-to-end `main.py --sitl` run against a live ArduPilot SITL instance (2026-12-03), which reached `FINISH` along the full state path — **5/5** cold-start trials succeeded. Telemetry is in [`docs/sitl/`](docs/sitl/README.md).
+- **Real perception in the loop:** `main.py --sitl` no longer hardcodes `MockCamera`; setting `vision.camera.mode: video` (or `usb`/`csi`/`orbbec`) puts real images in the loop. The full chain image → PID → velocity setpoints → flight controller has been flown on test-gate footage (27.4 s). See [`docs/results.md`](docs/results.md).
+- **Scope:** normal physical flight does not by itself demonstrate physical autonomous gate traversal; no such result is claimed here. SITL runs use a simulated flight controller and simulated GPS. The "real perception" tier uses **synthetic test footage**, not real camera captures. Measurements were taken on an x86-64 dev machine; Raspberry Pi 5 figures are pending, and nothing here extrapolates to GPS-denied station keeping.
+- **Tests:** 100 unit tests, all passing on a hardware-less machine (`python -m pytest tests/ -q` → `100 passed`; on a host with a real `/dev/video*` the three no-hardware camera cases skip). CI covers 3 Python versions + lint + coverage.
 
 ![Demo: ring detection + PnP pose + four-state navigation + velocity commands](docs/demo.gif)
 
@@ -49,7 +56,7 @@ This repository contains **two generations** of the project. Both are kept to sh
 
 | Generation | Entry point | Scale | Role |
 | :--- | :--- | :--- | :--- |
-| **Main stack (primary entry point)** | `main.py` + `src/` + `vision/` + `mission/` | ~1,700 lines, 91 tests | Full 5-layer stack: PID visual servoing, dual-window red-ring HSV, 11-state SITL mission, safety gates, camera HAL. |
+| **Main stack (primary entry point)** | `main.py` + `src/` + `vision/` + `mission/` | ~1,700 lines, 96 tests | Full 5-layer stack: PID visual servoing, dual-window red-ring HSV, 11-state SITL mission, safety gates, camera HAL. |
 | Early stack (reference) | `scripts/run_navigation.py` + `perception/` + `control/` + `communication/` | ~1,400 lines; tests live in the main suite | Simpler PnP-based stack; kept because it documents the camera-to-body frame-convention fix and the MAVLink failsafe design. Not the main entry point. |
 | Legacy C++ detector | `legacy/orbbec_circle_detection/` | 665 lines, 4 modules + CMake | Feb 2026 Orbbec-camera circle detector (`cv::HoughCircles`), preserved as historical code. |
 
@@ -73,7 +80,7 @@ The two stacks use separate configuration files — `config.yaml` for the main s
 | | `hsv_calibrator.py` | 10 trackbars + 6 presets + JSON profile manager |
 | `mission/` | `state_machine.py` | 10-state mission + `DemoSimulation` (Gaussian-random-walk wind model) |
 | | `sitl_mission.py` | 11-state full SITL autonomous-flight state machine |
-| `tests/` | 8 files | 91 unit tests |
+| `tests/` | 8 files | 96 unit tests |
 
 ---
 
@@ -124,7 +131,7 @@ Moving to H743 enabled the GUIDED-mode MAVLink visual-servoing loop. **Lesson:**
 | 2026.01.19 | Python control scripts: `takeoff_land.py`, `fly_square.py` (validated NED position control) |
 | 2026.01.21–23 | ROS2 compatibility troubleshooting; switched to Orbbec SDK direct capture |
 | 2026.02.03 | Reinstalled SDK1 (Astra Mini Pro does not support SDK2); `pyorbbecsdk` import verified |
-| 2026.11–12 | Consolidated the navigation stack (PID visual servoing, 11-state mission, safety gates; 91 unit tests), English README, published on GitHub |
+| 2026.11–12 | Consolidated the navigation stack (PID visual servoing, 11-state mission, safety gates; 96 unit tests), English README, published on GitHub |
 
 ---
 
@@ -153,7 +160,7 @@ python scripts/run_navigation.py --source video --video data/test_gate.mp4 --no-
 
 Detection boxes, current state, and velocity commands are displayed on screen; `[DRY-RUN]` logs print controller output.
 
-### 3. Unit tests (91 tests)
+### 3. Unit tests (96 tests)
 
 ```bash
 python -m pytest tests/ -q

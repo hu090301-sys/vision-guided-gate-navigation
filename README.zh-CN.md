@@ -13,27 +13,34 @@
 一个完整的**信息物理系统 (cyber-physical system)**，横跨 ECE 四个子领域：
 
 - **嵌入式系统** —— STM32H743 飞控 ↔ Raspberry Pi 5 机载电脑分层协同，UART/MAVLink 异构通信，硬件选型由协议/Flash 容量分析驱动（F722 → H743）
-- **控制理论** —— 基于位置的视觉伺服（四路 PID：抗饱和、微分低通、死区复位），11 状态导航状态机
+- **控制理论** —— 基于图像的视觉伺服 IBVS（四路 PID：抗饱和、微分低通、死区复位，像素误差直接映射速度设定点），11 状态导航状态机
 - **计算机视觉** —— 双段 HSV 分割（红色跨 0°/180° 色相边界）、轮廓/椭圆拟合（主栈）；单目 PnP 位姿估计含二义性消解（早期栈）
 - **系统集成** —— 三级安全栅栏、心跳/ACK fail-safe、可脱离整车运行完整任务的 Mock 硬件层
 
 | 指标 | 数值 |
 | :--- | :--- |
-| 测试 | 91 个单元测试全通过 |
+| 测试 | 100 个单元测试全通过 |
+| 感知延迟 | 1.2 ms/帧（合成）· 1.9 ms/帧（测试门图），640×480¹ |
+| 检测率 | 测试门视频 142/180 = 78.9% |
+| 端到端 SITL | 11 状态全路径到 `FINISH`，冷启动 **5/5** 成功 |
+| 真实感知进闭环 | 视频源 → PID → 速度指令 → 飞控，27.4 s 走完全程 |
 | 核心算法覆盖率 | 75% |
 | 代码质量 | 0 个 ruff 违规 |
 | CI | 3 个 Python 版本 + lint + 覆盖率 |
 | 语言 | ~3,700 行 Python + ~665 行 C++ |
 
-📚 **深入阅读**：[系统架构](docs/architecture.md) · [设计决策 ADR](docs/design-decisions.md) · [贡献指南](docs/contributing.md)
+¹ 开发机 x86-64 实测，树莓派 5 数值待补；详见[**测量结果**](docs/results.md)。
+
+📚 **深入阅读**：[**测量结果**](docs/results.md) · [系统架构](docs/architecture.md) · [设计决策 ADR](docs/design-decisions.md) · [贡献指南](docs/contributing.md)
 
 ## 验证状态
 
 - **实物平台**：组装好的 Kakute H7 / ArduPilot 四旋翼已完成常规飞行。
 - **SITL 链路**：ArduPilot SITL 环境及 MAVLink 链路已用起降、正方形航线脚本验证（2026.01）。
-- **自主任务逻辑**：11 状态任务机、PID 视觉伺服与安全栅栏由**针对 Mock 整车的单元测试**验证，并于 2026-12-03 对真实 ArduPilot SITL 实例完成端到端 `main.py --sitl` 运行——全状态路径走完到 `FINISH`，遥测记录见 [`docs/sitl/`](docs/sitl/README.md)。
-- **范围界定**：常规实物飞行本身不等于实物自主穿环。本文档不声称任何实物自主穿环结果或实测感知帧率。该 SITL 运行使用 MockCamera 与仿真 GPS，验证的是任务与控制逻辑，不是实物感知，也不能外推无 GPS 定点性能。
-- **测试**：96 个单元测试，无摄像头环境下全部通过（`python -m pytest tests/ -q` → `96 passed`；本机存在真实 `/dev/video*` 时 3 个「无硬件」用例跳过）。CI 覆盖 3 个 Python 版本 + lint + 覆盖率。
+- **自主任务逻辑**：11 状态任务机、PID 视觉伺服与安全栅栏由**针对 Mock 整车的单元测试**验证，并于 2026-12-03 对真实 ArduPilot SITL 实例完成端到端 `main.py --sitl` 运行——全状态路径走完到 `FINISH`，冷启动重复 **5/5** 成功。遥测记录见 [`docs/sitl/`](docs/sitl/README.md)。
+- **真实感知进闭环**：`main.py --sitl` 不再写死 MockCamera；配 `vision.camera.mode: video`（或 `usb`/`csi`/`orbbec`）即可让真实图像进闭环。已用测试门视频跑通"图像 → PID → 速度指令 → 飞控"全链（27.4 s）。测数据见 [`docs/results.md`](docs/results.md)。
+- **范围界定**：常规实物飞行本身不等于实物自主穿环。本文档不声称任何实物自主穿环结果。SITL 运行跑在仿真飞控 + 仿真 GPS 上；"真实感知"一档用的是**合成测试视频**，不是真实相机实拍。测量环境为开发机 x86-64，树莓派 5 数值待补；也不能外推无 GPS 定点性能。
+- **测试**：100 个单元测试，无摄像头环境下全部通过（`python -m pytest tests/ -q` → `100 passed`；本机存在真实 `/dev/video*` 时 3 个「无硬件」用例跳过）。CI 覆盖 3 个 Python 版本 + lint + 覆盖率。
 
 ![演示：环检测 + PnP 位姿 + 四状态导航 + 速度指令](docs/demo.gif)
 
@@ -47,7 +54,7 @@
 
 | 世代 | 入口 | 规模 | 角色 |
 | :--- | :--- | :--- | :--- |
-| **主栈（主入口）** | `main.py` + `src/` + `vision/` + `mission/` | 约 1700 行、91 测试 | 完整五层栈：PID 视觉伺服、红环双段 HSV、11 状态 SITL 任务、安全栅栏、相机抽象层 |
+| **主栈（主入口）** | `main.py` + `src/` + `vision/` + `mission/` | 约 1700 行、96 测试 | 完整五层栈：PID 视觉伺服、红环双段 HSV、11 状态 SITL 任务、安全栅栏、相机抽象层 |
 | 早期栈（参考） | `scripts/run_navigation.py` + `perception/` + `control/` + `communication/` | 约 1400 行；单测并入主测试套件 | 更简单的 PnP 方案；保留因为它记录了相机→机体坐标系修复和 MAVLink failsafe 设计 |
 | 遗留 C++ 检测器 | `legacy/orbbec_circle_detection/` | 665 行、4 模块 + CMake | 2026 年 2 月的奥比中光相机圆环检测器（`cv::HoughCircles`，历史代码） |
 
@@ -97,7 +104,7 @@
 | 2026.01.19 | Python 控制脚本：takeoff_land.py、fly_square.py（验证 NED 位置控制） |
 | 2026.01.21–23 | ROS2 适配排障；改走 Orbbec SDK 直读 |
 | 2026.02.03 | 重装 SDK1（Astra Mini Pro 不支持 SDK2）；pyorbbecsdk 导入成功 |
-| 2026.11–12 | 整合导航栈（PID 视觉伺服、11 状态任务机、安全栅栏；91 个单元测试）、README 英文化、发布到 GitHub |
+| 2026.11–12 | 整合导航栈（PID 视觉伺服、11 状态任务机、安全栅栏；96 个单元测试）、README 英文化、发布到 GitHub |
 
 ---
 
@@ -117,7 +124,7 @@ python scripts/run_navigation.py --source synthetic --no-link --duration 10
 python scripts/run_navigation.py --source video --video data/test_gate.mp4 --no-link --duration 10
 ```
 
-### 3. 单元测试（91 个）
+### 3. 单元测试（96 个）
 
 ```bash
 python -m pytest tests/ -q
