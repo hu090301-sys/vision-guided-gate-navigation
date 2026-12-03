@@ -1,5 +1,7 @@
 """test_sitl_mission.py —— SITL 11 状态机"""
 
+from pathlib import Path
+
 from mission.sitl_mission import SitlMission, SitlMissionParams, SitlMissionState
 from src.camera import MockCamera
 from src.mavlink_controller import MavlinkController
@@ -14,7 +16,7 @@ def make_mission(clock=None):
     cam = MockCamera()
     params = SitlMissionParams(
         takeoff_alt_m=1.5, search_timeout_s=1.0, search_retry_max=1,
-        align_timeout_s=1.0, pass_timeout_s=0.2, land_timeout_s=0.5)
+        align_timeout_s=1.0, pass_duration_s=0.2, land_timeout_s=0.5)
     return SitlMission(ctl, cam, VisualServoController(), params, clock=clk), clk, ctl
 
 
@@ -112,3 +114,22 @@ def test_exception_goes_abort():
     m.step()
     assert m.state == SitlMissionState.ABORT
     assert "boom" in m._abort_reason
+
+
+def test_shipped_config_builds_both_mission_params():
+    """仓库自带 config.yaml 必须能喂进两个任务参数类。
+
+    mission: 一节同时被 MissionParams 与 SitlMissionParams 消费，
+    字段名曾不一致（pass_duration_s vs pass_timeout_s），
+    直接 **config 会让 main.py --sitl 起步即 TypeError。
+    """
+    from mission.state_machine import MissionParams
+    from src.utils import dataclass_params, load_yaml
+
+    root = Path(__file__).resolve().parent.parent
+    cfg = load_yaml(root / "config.yaml")["mission"]
+    normal = dataclass_params(MissionParams, cfg)
+    sitl = dataclass_params(SitlMissionParams, cfg)
+    assert normal.takeoff_alt_m == sitl.takeoff_alt_m == 1.5
+    assert normal.pass_duration_s == 2.0
+    assert sitl.pass_duration_s == 2.0

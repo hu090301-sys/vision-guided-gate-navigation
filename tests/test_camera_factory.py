@@ -45,9 +45,18 @@ def test_real_config_defaults():
     c = RealCameraConfig()
     assert c.width == 640 and c.fps == 30 and c.auto_reconnect
 
+def _has_real_camera() -> bool:
+    """本机是否存在真实视频设备。"""
+    import glob
+    return bool(glob.glob("/dev/video*"))
+
+
 @pytest.mark.parametrize("mode", ["usb", "csi", "auto"])
 def test_real_modes_need_hardware(mode):
     # 无硬件环境下 open() 应抛 RuntimeError（不崩溃、不挂起）
+    # 有硬件时 auto 会扫到设备而不抛异常，故按用例前提跳过
+    if _has_real_camera():
+        pytest.skip("本机存在 /dev/video*，不满足该用例的'无硬件'前提")
     with pytest.raises(RuntimeError):
         create_camera(mode, {"index": 99})
 

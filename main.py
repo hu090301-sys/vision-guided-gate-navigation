@@ -20,7 +20,7 @@ from mission.state_machine import MissionParams, MissionStateMachine
 from src.camera_factory import create_camera
 from src.controller_factory import create_controller
 from src.safety import SafetyConfig
-from src.utils import load_yaml, setup_logger
+from src.utils import dataclass_params, load_yaml, setup_logger
 from src.visual_servo import VisualServoConfig, VisualServoController
 
 
@@ -63,7 +63,7 @@ def run_normal(cfg: dict, safety: SafetyConfig, logger) -> int:
     servo = VisualServoController(VisualServoConfig())
     mission = MissionStateMachine(
         controller, camera, servo,
-        MissionParams(**cfg.get("mission", {})),
+        dataclass_params(MissionParams, cfg.get("mission", {})),
         clock=time.monotonic)
     logger.info("普通模式：状态流转")
     for _ in range(200):
@@ -82,7 +82,8 @@ def run_sitl(cfg: dict, safety: SafetyConfig, logger) -> int:
     controller = create_controller("sitl", cfg.get("mavlink", {}), safety)
     servo = VisualServoController(VisualServoConfig())
     mission = SitlMission(controller, camera, servo,
-                          SitlMissionParams(**cfg.get("mission", {})))
+                          dataclass_params(SitlMissionParams, cfg.get("mission", {})),
+                          logger=logger)
     logger.info("SITL 模式：11 状态完整自主飞行")
     max_steps = 10000
     for i in range(max_steps):  # noqa: B007 — i 在循环结束后用于统计步数

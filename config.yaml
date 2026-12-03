@@ -15,6 +15,7 @@ mavlink:
   component_id: 190
   target_system: 1
   target_component: 1
+  telemetry_log_path: "docs/sitl/sitl.tlog"  # 留空/删除则不写 tlog 遥测日志
 
 mission:
   takeoff_alt_m: 1.5

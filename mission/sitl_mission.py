@@ -36,12 +36,13 @@ class SitlMissionState(Enum):
 @dataclass
 class SitlMissionParams:
     takeoff_alt_m: float = 1.5
+    takeoff_timeout_s: float = 25.0
     search_timeout_s: float = 30.0
     search_retry_max: int = 3
     align_timeout_s: float = 20.0
     align_tolerance_px: float = 25.0
     align_consecutive_frames: int = 5
-    pass_timeout_s: float = 10.0
+    pass_duration_s: float = 10.0
     land_timeout_s: float = 30.0
     hover_before_land_s: float = 2.0
     loop_hz: float = 15.0
@@ -120,6 +121,13 @@ class SitlMission:
                 self._takeoff_cmd_sent = True
             if self.controller.telemetry.rel_alt_m >= 0.9 * p.takeoff_alt_m:
                 self._transition(SitlMissionState.SEARCH_RING)
+            elif self._elapsed() > p.takeoff_timeout_s:
+                # 高度遥测迟迟不到就别继续下发送速度指令了
+                self._abort_reason = (
+                    f"takeoff timeout: rel_alt_m="
+                    f"{self.controller.telemetry.rel_alt_m:.2f}")
+                self._log(self._abort_reason)
+                self._transition(SitlMissionState.ABORT)
 
         elif s == SitlMissionState.SEARCH_RING:
             self._do_search()
@@ -187,7 +195,7 @@ class SitlMission:
 
     def _do_pass(self) -> None:
         p = self.params
-        if self._elapsed() > p.pass_timeout_s:
+        if self._elapsed() > p.pass_duration_s:
             self._transition(SitlMissionState.LAND)
             return
         # phase='pass' 触发前馈前飞（不依赖视觉）

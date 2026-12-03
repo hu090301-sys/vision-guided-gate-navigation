@@ -69,6 +69,24 @@ def test_guard_takeoff_real_allowed():
     guard_takeoff(SafetyConfig(simulation_mode=False, allow_real_takeoff=True))
 
 # SitlController offline (0~) 补足参数化
-@pytest.mark.parametrize("attr", ["connect", "arm", "takeoff", "land", "release"])
+@pytest.mark.parametrize("attr", [
+    "connect", "set_mode", "arm", "takeoff", "land",
+    "send_velocity_body", "is_in_air", "release",
+])
 def test_sitl_methods_exist(attr):
     assert callable(getattr(SitlController, attr))
+
+
+def test_sitl_and_mock_share_mission_contract():
+    """SitlMission 用到的控制器接口，mock 与 sitl 必须同构。
+
+    set_mode 曾只在 mock 上有，Mock 整车单测因此漏掉，
+    真跑 SITL 时才在 SET_GUIDED 撞 AttributeError。这条契约测试堵住该缺口。
+    """
+    mock, sitl = MavlinkController(), SitlController()
+    methods = ["connect", "set_mode", "arm", "takeoff", "land",
+               "send_velocity_body", "is_in_air", "release"]
+    for name in methods:
+        assert callable(getattr(mock, name)), f"mock missing {name}"
+        assert callable(getattr(sitl, name)), f"sitl missing {name}"
+    assert hasattr(mock, "telemetry") and hasattr(sitl, "telemetry")

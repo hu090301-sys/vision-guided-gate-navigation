@@ -34,6 +34,18 @@ def load_yaml(path: str | Path) -> dict[str, Any]:
     return data or {}
 
 
+def dataclass_params(cls, data: dict[str, Any]):
+    """用配置字典构造 dataclass，忽略 cls 不认识的键。
+
+    同一节配置会被多个 dataclass 共用（如 mission: 既喂 MissionParams
+    也喂 SitlMissionParams），字段不完全重合；直接 **data 会在缺省不一致时
+    抛 TypeError，这里只取交集，多余键留给认得它的那个类。
+    """
+    from dataclasses import fields
+    known = {f.name for f in fields(cls)}
+    return cls(**{k: v for k, v in data.items() if k in known})
+
+
 class Clock:
     """可注入的单调时钟，便于测试中确定性地推进时间。"""
 

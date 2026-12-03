@@ -30,7 +30,8 @@ def create_controller(mode: str, cfg: dict | None = None,
                        system_id=int(cfg.get("system_id", 255)),
                        component_id=int(cfg.get("component_id", 190)),
                        target_system=int(cfg.get("target_system", 1)),
-                       target_component=int(cfg.get("target_component", 1))),
+                       target_component=int(cfg.get("target_component", 1)),
+                       telemetry_log_path=cfg.get("telemetry_log_path")),
             safety=safety,
         )
     raise ValueError(f"unknown controller mode: {mode}")

@@ -14,6 +14,7 @@ mavlink_sitl.py —— SITL MAVLink 控制器
 
 from __future__ import annotations
 
+import struct
 import threading
 import time
 from dataclasses import dataclass
@@ -36,6 +37,7 @@ class SitlConfig:
     component_id: int = 190
     target_system: int = 1
     target_component: int = 1
+    telemetry_log_path: str | None = None  # 有值时写 tlog 遥测日志
 
 
 class SitlController:
@@ -53,6 +55,12 @@ class SitlController:
         self._stop_event = threading.Event()
         self._telemetry = self._fresh_telemetry()
         self.velocity_history: list[tuple[float, float, float, float]] = []
+        # COMMAND_ACK 由遥测线程统一收取，_wait_ack 只读这里，
+        # 避免两个线程争用同一条连接把 ACK 抢丢。
+        self._acks: dict[int, tuple[int, float]] = {}
+        self._tlog = None  # 自己写的 tlog 遥测日志文件
+        self._tlog_lock = threading.Lock()  # 收包线程与 send_callback 都会写
+        self._tlog_error_logged = False
 
     @staticmethod
     def _fresh_telemetry():
@@ -62,19 +70,39 @@ class SitlController:
     # ---- 连接 ----
     def connect(self) -> bool:
         c = self.cfg
+        if self._telemetry.connected:
+            return True
+        # 重试前先回收上次的连接，避免重复 bind 同一 UDP 端口
+        self.release()
         self._master = mavutil.mavlink_connection(
             c.connection_string,
             source_system=c.system_id,
             source_component=c.component_id,
         )
-        self._master.wait_heartbeat(timeout=_SITL_CONNECT_TIMEOUT)
+        if c.telemetry_log_path:
+            # pymavlink 的 mavudp.recv_msg 不写 logfile（只有基类写），
+            # 所以这里自己按 tlog 格式落盘：8 字节大端 usec 时间戳 + 报文原始字节。
+            self._tlog = open(c.telemetry_log_path, "wb")  # noqa: SIM115 — 由 release() 关闭
+            self._hook_send_logging()
+            self.log.info("telemetry log: %s", c.telemetry_log_path)
+        # wait_heartbeat 超时返回 None，必须判空，否则没连上也报成功
+        heartbeat = self._master.wait_heartbeat(timeout=_SITL_CONNECT_TIMEOUT)
+        if heartbeat is None:
+            self.log.error("no heartbeat within %.0fs: %s",
+                           _SITL_CONNECT_TIMEOUT, c.connection_string)
+            self.release()
+            return False
         with self._lock:
             self._telemetry.connected = True
+        # 注意：方法在 .mav 上，签名带 target_system/target_component。
+        # 旧写法 self._master.request_data_stream_send(...) 会 AttributeError，
+        # 被 except 吞掉后收不到 GLOBAL_POSITION_INT，高度永远是 0。
         try:
-            self._master.request_data_stream_send(
-                mavutil.mavlink.MAV_DATA_STREAM_ALL, 10)
-        except Exception:
-            pass
+            self._master.mav.request_data_stream_send(
+                c.target_system, c.target_component,
+                mavutil.mavlink.MAV_DATA_STREAM_ALL, 10, 1)
+        except Exception as exc:
+            self.log.warning("request_data_stream_send failed: %s", exc)
         self._start_telemetry_thread()
         self.log.info("SITL connected: %s", c.connection_string)
         return True
@@ -101,7 +129,36 @@ class SitlController:
                 break
             if msg is None:
                 break
+            self._write_tlog(msg)
             self._handle_message(msg)
+
+    def _write_tlog(self, msg) -> None:
+        """按 tlog 格式记录一条报文（8 字节大端 usec + 原始字节）。"""
+        if self._tlog is None or msg.get_type() == "BAD_DATA":
+            return
+        usec = int(time.time() * 1.0e6) & ~3
+        record = struct.pack(">Q", usec) + msg.get_msgbuf()
+        try:
+            with self._tlog_lock:
+                if self._tlog is None:  # release() 可能已关
+                    return
+                self._tlog.write(record)
+                self._tlog.flush()
+        except Exception as exc:
+            # 写日志失败不能影响控制链路，但要有一次可见告警
+            if not self._tlog_error_logged:
+                self._tlog_error_logged = True
+                self.log.warning("tlog write failed: %s", exc)
+
+    def _hook_send_logging(self) -> None:
+        """把本端发出的报文也写进 tlog，否则日志只有下行、看不出我们发了什么。
+
+        pymavlink 只在 recv_msg 里写 logfile，发送路径不写。这里用官方的
+        send_callback（在 send() 打包完成后回调，msgbuf 已就绪）。
+        不能改写 mav.send：收到首字节后 auto_mavlink_version() 会换掉
+        self.mav 对象，打在旧对象上的补丁随之丢失；send_callback 则会被保留。
+        """
+        self._master.mav.set_send_callback(self._write_tlog)
 
     def _handle_message(self, msg) -> None:
         t = msg.get_type()
@@ -127,6 +184,9 @@ class SitlController:
                 tele.ground_speed_m_s = float(msg.groundspeed)
                 if tele.rel_alt_m <= 0.0:
                     tele.rel_alt_m = float(msg.alt)
+            elif t == "COMMAND_ACK":
+                # 统一由本线程收包，_wait_ack 只读 _acks，不再 recv_match 抢包
+                self._acks[msg.command] = (msg.result, time.monotonic())
             # SYS_STATUS: 接收但不处理
 
     # ---- 遥测快照 ----
@@ -142,30 +202,32 @@ class SitlController:
 
     # ---- 指令 ----
     def _wait_ack(self, command_id: int, timeout: float = _CMD_ACK_TIMEOUT) -> bool:
-        """等待 COMMAND_ACK（简化：轮询 recv_match，超时返回 False）。"""
+        """等待 COMMAND_ACK（读遥测线程写入的 _acks，不直接抢包）。"""
         if self._master is None:
             return False
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
-            try:
-                ack = self._master.recv_match(
-                    type="COMMAND_ACK", blocking=True, timeout=0.2)
-            except Exception:
-                return False
-            if ack is not None and ack.command == command_id:
-                return ack.result == mavutil.mavlink.MAV_RESULT_ACCEPTED
+            with self._lock:
+                entry = self._acks.get(command_id)
+            if entry is not None:
+                result, _ts = entry
+                return result == mavutil.mavlink.MAV_RESULT_ACCEPTED
+            time.sleep(0.02)
         return False
 
     def _send_command_long(self, command_id: int, *params) -> bool:
         if self._master is None:
             return False
         c = self.cfg
+        # command_long_send 只接受 param1..param7，调用方传多少都补齐/截断到 7
+        padded = (tuple(float(p) for p in params) + (0.0,) * 7)[:7]
+        with self._lock:
+            self._acks.pop(command_id, None)  # 丢弃旧 ACK，避免误判本次结果
         self._master.mav.command_long_send(
-            c.target_system, c.target_component, command_id,
-            0, *params, 0, 0, 0, 0, 0)
+            c.target_system, c.target_component, command_id, 0, *padded)
         return self._wait_ack(command_id)
 
-    def _set_mode(self, mode: str) -> bool:
+    def set_mode(self, mode: str) -> bool:
         if self._master is None:
             return False
         mapping = self._master.mode_mapping()
@@ -215,9 +277,20 @@ class SitlController:
         self._stop_event.set()
         if self._telemetry_thread is not None:
             self._telemetry_thread.join(timeout=1.0)
+            self._telemetry_thread = None
         if self._master is not None:
             try:
                 self._master.close()
             except Exception:
                 pass
             self._master = None
+        if self._tlog is not None:
+            try:
+                with self._tlog_lock:
+                    self._tlog.flush()
+                    self._tlog.close()
+            except Exception:
+                pass
+            self._tlog = None
+        with self._lock:
+            self._telemetry.connected = False
