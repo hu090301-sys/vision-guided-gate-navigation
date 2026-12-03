@@ -72,4 +72,12 @@
 - **背景**：真机炸机风险高、迭代慢。
 - **决策**：先用 ArduPilot SITL + Gazebo 做算法在环验证，再上真机。
 - **依据**：控制参数、状态机逻辑、坐标变换 bug 都能在仿真中暴露（反向飞 bug 就是仿真抓到的）。
-- **后果**：零炸机风险下迭代算法。SITL 链路已用起降、正方形航线脚本验证；11 状态任务目前由 Mock 整车上的单元测试覆盖，端到端 SITL 运行与遥测日志尚待补齐（见 README "验证状态"）。
+- **后果**：零炸机风险下迭代算法。SITL 链路已用起降、正方形航线脚本验证；2026-12-03 完成 `main.py --sitl` 对真实 SITL 实例的端到端运行并留下遥测日志（见 `docs/sitl/`）。
+- **教训**：Mock 整车上的单测**测不到**真实链路上的接口与时序问题。这次端到端运行一次暴露 5 处单测全绿却跑不通的缺陷——
+  1. `SitlController` 只有私有 `_set_mode`，任务机调的 `set_mode` 在 Mock 上存在、SITL 上没有；
+  2. `command_long_send` 多传了 5 个参数，Mock 只记列表、真实发送立刻 TypeError；
+  3. COMMAND_ACK 被遥测线程抢走丢弃，`_wait_ack` 永远等不到；
+  4. `config.yaml` 的 `mission:` 一节喂给两个不同 dataclass，字段名不一致（`pass_duration_s` vs `pass_timeout_s`）；
+  5. `request_data_stream_send` 调用写在不存在的对象上、异常又被 `except: pass` 吞掉，导致收不到 `GLOBAL_POSITION_INT`，高度恒为 0，而 TAKEOFF 当时没有超时——任务会无限挂死。
+
+  对策：补「Mock 与 SITL 控制器接口同构」的契约测试；配置构造只取 dataclass 认识的键并加配置回归测试；外部遥测等待一律带超时。**异常不要静默吞掉。**

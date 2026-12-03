@@ -33,9 +33,9 @@ A complete **cyber-physical system** — not a scripted demo — spanning four E
 
 - **Physical platform:** the assembled Kakute H7 / ArduPilot quadrotor has been flown successfully.
 - **SITL link:** the ArduPilot SITL environment and its MAVLink link were verified with take-off/land and square-flight scripts (Jan 2026).
-- **Autonomous mission logic:** the 11-state mission, the PID visual servoing and the safety gates are verified by unit tests against a mock vehicle. An end-to-end `main.py --sitl` run against a live SITL instance, with a recorded telemetry log, is **still pending**.
-- **Scope:** normal physical flight does not by itself demonstrate physical autonomous gate traversal. No physical autonomous gate-traversal result or measured perception frame rate is claimed here.
-- **Tests:** 91 unit tests passing (`python -m pytest tests/ -q` → `91 passed`).
+- **Autonomous mission logic:** the 11-state mission, the PID visual servoing and the safety gates are verified by unit tests against a mock vehicle **and** by an end-to-end `main.py --sitl` run against a live ArduPilot SITL instance (2026-12-03), which reached `FINISH` along the full state path and left recorded telemetry in [`docs/sitl/`](docs/sitl/README.md).
+- **Scope:** normal physical flight does not by itself demonstrate physical autonomous gate traversal. No physical autonomous gate-traversal result or measured perception frame rate is claimed here. The SITL run used a mock camera and simulated GPS, so it validates mission/control logic, not physical perception or GPS-denied station keeping.
+- **Tests:** 96 unit tests, all passing on a hardware-less machine (`python -m pytest tests/ -q` → `96 passed`; on a host with a real `/dev/video*` the three no-hardware camera cases skip). CI covers 3 Python versions + lint + coverage.
 
 ![Demo: ring detection + PnP pose + four-state navigation + velocity commands](docs/demo.gif)
 
