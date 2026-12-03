@@ -9,10 +9,14 @@
 640×480 输入。测量方法与复现：
 
 ```bash
+python scripts/generate_test_gate.py   # 生成下面两条命令所需的素材
 python scripts/benchmark_vision.py --source mock  --frames 300
 python scripts/benchmark_vision.py --source image --input tests/gate_test.jpg --frames 300
 python scripts/benchmark_vision.py --source video --input data/test_gate.mp4 --frames 300
 ```
+
+`tests/gate_test.jpg` 与 `data/test_gate.mp4` 由生成脚本产出、按 `.gitignore` 不入库；
+新克隆的仓库先跑生成脚本，否则 image/video 两条复现命令会因找不到文件而失败。
 
 | 输入 | 帧数 | mean | median | p95 | max | 感知帧率上限¹ | 检测率 |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -97,7 +101,7 @@ python scripts/run_sitl_trials.py --trials 5 \
 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest tests/ -q
 ```
 
-**96 个用例**：无摄像头环境下 96 passed；本机存在真实 `/dev/video*` 时
+**103 个用例**：无摄像头环境下 103 passed；本机存在真实 `/dev/video*` 时
 3 个「无硬件」用例按前提跳过（93 passed + 3 skipped）。CI 覆盖 3 个 Python 版本 + ruff + 覆盖率。
 
 ## 5. 测量抓到的真缺陷：测试素材与检测器颜色脱节
