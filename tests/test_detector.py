@@ -1,9 +1,14 @@
-"""环检测与 PnP 位姿估计单元测试（合成图，无需硬件）。"""
+"""环检测与 PnP 位姿估计单元测试（合成图，无需硬件）。
+
+本文件测的是**早期栈** perception/gate_detector，它的 HSV 目标是**橙环**
+（见下方 DET_CFG 的 H∈[5,35]）。素材必须显式要橙色，否则会拿主栈的红环
+素材去测橙色检测器——两代检测器目标颜色不同，共用一份素材会互相打架。
+"""
 
 import numpy as np
 from perception.gate_detector import GateDetector
 from perception.pose_estimator import PoseEstimator
-from scripts.generate_test_gate import make_gate_image
+from scripts.generate_test_gate import RING_COLOR_ORANGE_BGR, make_gate_image
 
 DET_CFG = {
     "hsv_lower": [5, 120, 120],
@@ -27,7 +32,8 @@ GATE_CFG = {"radius_m": 0.5, "plane_normal_hint": [0, 0, 1]}
 
 def test_detects_orange_gate():
     """合成橙色环应能被检测到，且中心接近图像中心。"""
-    img = make_gate_image(640, 480, radius=120, center=(320, 240))
+    img = make_gate_image(640, 480, radius=120, center=(320, 240),
+                          color=RING_COLOR_ORANGE_BGR)
     det = GateDetector(DET_CFG).detect(img)
     assert det is not None, "未检测到环"
     assert abs(det.center[0] - 320) < 15
@@ -46,7 +52,8 @@ def test_detection_scaled_frame():
     """帧缩放 0.5 后，检测坐标应还原到原分辨率。"""
     cfg = dict(DET_CFG)
     cfg["frame_scale"] = 0.5
-    img = make_gate_image(640, 480, radius=120, center=(320, 240))
+    img = make_gate_image(640, 480, radius=120, center=(320, 240),
+                          color=RING_COLOR_ORANGE_BGR)
     det = GateDetector(cfg).detect(img)
     assert det is not None
     assert abs(det.center[0] - 320) < 25   # 缩放带来少量误差
@@ -54,7 +61,8 @@ def test_detection_scaled_frame():
 
 def test_pnp_pose_reasonable():
     """PnP 应解出正深度、距离合理的位姿。"""
-    img = make_gate_image(640, 480, radius=120, center=(320, 240))
+    img = make_gate_image(640, 480, radius=120, center=(320, 240),
+                          color=RING_COLOR_ORANGE_BGR)
     det = GateDetector(DET_CFG).detect(img)
     assert det is not None
 
