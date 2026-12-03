@@ -48,7 +48,7 @@
 | 世代 | 入口 | 规模 | 角色 |
 | :--- | :--- | :--- | :--- |
 | **主栈（主入口）** | `main.py` + `src/` + `vision/` + `mission/` | 约 1700 行、91 测试 | 完整五层栈：PID 视觉伺服、红环双段 HSV、11 状态 SITL 任务、安全栅栏、相机抽象层 |
-| 早期栈（参考） | `scripts/run_navigation.py` + `perception/` + `control/` + `communication/` | 约 1400 行、4 测试 | 更简单的 PnP 方案；保留因为它记录了相机→机体坐标系修复和 MAVLink failsafe 设计 |
+| 早期栈（参考） | `scripts/run_navigation.py` + `perception/` + `control/` + `communication/` | 约 1400 行；单测并入主测试套件 | 更简单的 PnP 方案；保留因为它记录了相机→机体坐标系修复和 MAVLink failsafe 设计 |
 | 遗留 C++ 检测器 | `legacy/orbbec_circle_detection/` | 665 行、4 模块 + CMake | 2026 年 2 月的奥比中光相机圆环检测器（`cv::HoughCircles`，历史代码） |
 
 两套栈分别使用 `config.yaml`（主栈）和 `config/gate_config.yaml`（早期栈），不要混用其 Python 模块。
@@ -169,7 +169,7 @@ python scripts/run_navigation.py --source camera --link serial --camera-index 0
 | 接收机 | 串行 CRSF/SBUS | 占 UART1，手动接管 |
 | 遥测链路 | MAVLink over UART Telem2 @ 115200 | 机载电脑 ↔ 飞控 |
 
-实物照片与飞行录像将在实物验证后补充到 `docs/hardware/`。
+实物照片与飞行录像尚未入库，将补充到 `docs/hardware/`。
 
 ---
 

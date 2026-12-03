@@ -50,7 +50,7 @@ This repository contains **two generations** of the project. Both are kept to sh
 | Generation | Entry point | Scale | Role |
 | :--- | :--- | :--- | :--- |
 | **Main stack (primary entry point)** | `main.py` + `src/` + `vision/` + `mission/` | ~1,700 lines, 91 tests | Full 5-layer stack: PID visual servoing, dual-window red-ring HSV, 11-state SITL mission, safety gates, camera HAL. |
-| Early stack (reference) | `scripts/run_navigation.py` + `perception/` + `control/` + `communication/` | ~1,400 lines, 4 tests | Simpler PnP-based stack; kept because it documents the camera-to-body frame-convention fix and the MAVLink failsafe design. Not the main entry point. |
+| Early stack (reference) | `scripts/run_navigation.py` + `perception/` + `control/` + `communication/` | ~1,400 lines; tests live in the main suite | Simpler PnP-based stack; kept because it documents the camera-to-body frame-convention fix and the MAVLink failsafe design. Not the main entry point. |
 | Legacy C++ detector | `legacy/orbbec_circle_detection/` | 665 lines, 4 modules + CMake | Feb 2026 Orbbec-camera circle detector (`cv::HoughCircles`), preserved as historical code. |
 
 The two stacks use separate configuration files — `config.yaml` for the main stack, `config/gate_config.yaml` for the early stack. Do not mix their Python modules.
@@ -231,7 +231,7 @@ The receiver remains on UART1 (`RX1`) and does not conflict with Telem2.
 | Receiver | Serial RC receiver (CRSF/SBUS) | On UART1; manual override |
 | Telemetry link | MAVLink over UART Telem2, 115200 baud | Companion ↔ flight controller |
 
-Hardware photos and flight footage will be added under `docs/hardware/` after physical validation.
+Hardware photos and flight footage are not yet in this repository and will be added under `docs/hardware/`.
 
 ---
 

@@ -1,6 +1,6 @@
 # Orbbec Circle Detection (Legacy C++)
 
-> **Status:** Historical code written in **February 2026**, during the Orbbec SDK integration stage of this project (after the flight-controller migration to Kakute H7 / ArduPilot). Preserved for provenance — **not the main entry point** of the current Python stack.
+> **Status:** Historical code written in **February 2026**, during the Orbbec SDK integration stage of this project (after the flight-controller migration to Kakute H7 / ArduPilot). Kept for reference — **not the main entry point** of the current Python stack.
 >
 > **Note:** this module contains the project's **Hough-circle detection** implementation (`image_processor.cpp:92`, `cv::HoughCircles` with `HOUGH_GRADIENT`). The current Python stack uses HSV segmentation + contour/ellipse fitting instead; both approaches are kept to show the algorithm evolution.
 >

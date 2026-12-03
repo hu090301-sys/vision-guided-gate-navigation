@@ -82,7 +82,7 @@ def test_align_to_pass():
     advance_to(m, SitlMissionState.PASS_RING)
     assert "PASS_RING" in m.path
 
-def test_pass_sends_forward_14_1():
+def test_pass_sends_forward():
     """PASS 阶段实际下发前飞速度，不全零。"""
     m, clk, ctl = make_mission()
     advance_to(m, SitlMissionState.PASS_RING)

@@ -70,13 +70,13 @@ def test_servo_blind_align_failsafe():
     svc = VisualServoController()
     assert svc.compute_velocity(0, 0, 0.05, ring_visible=False, phase="align") == (0, 0, 0, 0)
 
-def test_servo_blind_pass_forward_14_1():
+def test_servo_blind_pass_forward():
     """blind 穿环必须下发前飞速度。"""
     svc = VisualServoController()
     cmd = svc.compute_velocity(0, 0, 0.05, ring_visible=False, phase="pass")
     assert cmd[0] == pytest.approx(svc.cfg.pass_forward_vel)
 
-def test_servo_blind_search_alt_hold_14_2():
+def test_servo_blind_search_alt_hold():
     """blind 搜索必须输出高度保持 vz。"""
     svc = VisualServoController()
     cmd = svc.compute_velocity(0, 0, 0.05, alt_error=0.5,
@@ -88,7 +88,7 @@ def test_servo_blind_search_no_alt_error():
     cmd = svc.compute_velocity(0, 0, 0.05, ring_visible=False, phase="search")
     assert cmd[2] == pytest.approx(0.0)
 
-def test_servo_deadzone_no_derivative_kick_14_3():
+def test_servo_deadzone_no_derivative_kick():
     """进入死区瞬间不得有反向微分冲击。"""
     svc = VisualServoController()
     svc.compute_velocity(100.0, 0, 0.05, phase="align")
