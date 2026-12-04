@@ -48,7 +48,7 @@ flowchart TD
 
 ## 验证状态
 
-- **实物平台**：组装好的 Kakute H7 / ArduPilot 四旋翼已完成常规飞行。
+- **实物平台**：已有组装好的 Kakute H7 / ArduPilot 四旋翼，飞控已通过 USB 完成只读识别（Copter 4.6.3，见 [`docs/hardware/`](docs/hardware/README.md)）。实物照片已入库；**未声称任何实物自主飞行结果**。
 - **SITL 链路**：ArduPilot SITL 环境及 MAVLink 链路已用起降、正方形航线脚本验证（2026.01）。
 - **自主任务逻辑**：11 状态任务机、PID 视觉伺服与安全栅栏由**针对 Mock 整车的单元测试**验证，并于 2026-12-03 对真实 ArduPilot SITL 实例完成端到端 `main.py --sitl` 运行——全状态路径走完到 `FINISH`，冷启动重复 **5/5** 成功。遥测记录见 [`docs/sitl/`](docs/sitl/README.md)。
 - **真实感知进闭环**：`main.py --sitl` 不再写死 MockCamera；配 `vision.camera.mode: video`（或 `usb`/`csi`/`orbbec`）即可让真实图像进闭环。已用测试门视频跑通"图像 → PID → 速度指令 → 飞控"全链（27.4 s）。测数据见 [`docs/results.md`](docs/results.md)。
@@ -186,11 +186,11 @@ python scripts/run_navigation.py --source camera --link serial --camera-index 0
 | USB 摄像头 | 任意 UVC 设备 | `vision.camera.mode: usb` |
 | CSI 摄像头 | picamera2 | `vision.camera.mode: csi` |
 | 电调 / 电机 | 四合一电调 + 四个无刷电机 | 转向经 `SERVO*_REVERSED` 修正 |
-| 桨 / 电池 | — | 待实物照片补充 |
+| 桨 / 电池 | — | 照片中已装桨；通电调试前必须拆桨 |
 | 接收机 | 串行 CRSF/SBUS | 占 UART1，手动接管 |
 | 遥测链路 | MAVLink over UART Telem2 @ 115200 | 机载电脑 ↔ 飞控 |
 
-实物照片与飞行录像尚未入库，将补充到 `docs/hardware/`。
+**实物照片已入库**：[`docs/hardware/`](docs/hardware/README.md) 含飞控、板卡与整机照片，以及 2026-12-04 的飞控只读识别记录（Copter 4.6.3、1251 参数）。照片仅证明硬件平台存在，**不构成真机飞行证据**。
 
 ---
 

@@ -50,7 +50,7 @@ The dashed edge is the open item: both SITL camera sources render frames indepen
 
 ## Validation status
 
-- **Physical platform:** the assembled Kakute H7 / ArduPilot quadrotor has been flown successfully.
+- **Physical platform:** an assembled Kakute H7 / ArduPilot quadrotor exists; the flight controller was identified read-only over USB (Copter 4.6.3, see [`docs/hardware/`](docs/hardware/README.md)). Photos are archived; **no physical autonomous flight result is claimed**.
 - **SITL link:** the ArduPilot SITL environment and its MAVLink link were verified with take-off/land and square-flight scripts (Jan 2026).
 - **Autonomous mission logic:** the 11-state mission, the PID visual servoing and the safety gates are verified by unit tests against a mock vehicle **and** by an end-to-end `main.py --sitl` run against a live ArduPilot SITL instance (2026-12-03), which reached `FINISH` along the full state path — **5/5** cold-start trials succeeded. Telemetry is in [`docs/sitl/`](docs/sitl/README.md).
 - **Real perception in the loop:** `main.py --sitl` no longer hardcodes `MockCamera`; setting `vision.camera.mode: video` (or `usb`/`csi`/`orbbec`) puts real images in the loop. The full chain image → PID → velocity setpoints → flight controller has been flown on test-gate footage (27.4 s). See [`docs/results.md`](docs/results.md).
@@ -247,12 +247,12 @@ The receiver remains on UART1 (`RX1`) and does not conflict with Telem2.
 | General USB camera | Any UVC device | OpenCV `VideoCapture`; `vision.camera.mode: usb` |
 | Pi CSI camera | picamera2 | `vision.camera.mode: csi` |
 | ESCs / motors | 4-in-1 ESC + four brushless motors | Motor directions corrected via `SERVO*_REVERSED` |
-| Propellers | — | Removed for ground tests |
+| Propellers | — | Installed in archived photos; remove before any powered test |
 | Battery | — | — |
 | Receiver | Serial RC receiver (CRSF/SBUS) | On UART1; manual override |
 | Telemetry link | MAVLink over UART Telem2, 115200 baud | Companion ↔ flight controller |
 
-Hardware photos and flight footage are not yet in this repository and will be added under `docs/hardware/`.
+**Hardware photos are archived** in [`docs/hardware/`](docs/hardware/README.md): flight controller, board and assembled airframe, plus a 2026-12-04 read-only identification record (Copter 4.6.3, 1251 parameters). The photos establish that a physical platform exists; they are **not** evidence of a real flight.
 
 ---
 
