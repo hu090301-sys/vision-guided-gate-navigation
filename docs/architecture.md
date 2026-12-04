@@ -182,7 +182,7 @@ MAVLink 层配套：连接 10 s 超时、指令 ACK 5 s 超时、遥测快照读
 
 | 维度 | 可选实现 | 用途 |
 | :--- | :--- | :--- |
-| 相机 | `MockCamera` / `VideoCamera` / `PoseCamera`(world) / `RealCamera`(USB、CSI) / `OrbbecCamera` | 前两者按脚本/视频走帧；`PoseCamera` 按飞机位姿渲染（仿真闭环验证）；后两者真机 |
+| 相机 | `MockCamera` / `VideoCamera` / `PoseCamera`(world) / `RealCamera`(USB、CSI) / `OrbbecCamera` | 前两者按脚本/视频走帧；`PoseCamera` 按飞机位姿渲染（仿真闭环验证），相机安装偏移由 `camera_offset_body_xyz` 给出，只建模平移；后两者真机 |
 | 控制器 | `MavlinkController`(Mock) / `SitlController`(SITL 与真机串口) | 同一套任务机可分别对接 Mock、仿真器、真机 |
 
 同一套任务机与控制代码能在三种目标上运行，是单元测试可以脱离硬件覆盖任务逻辑的前提。
@@ -210,37 +210,27 @@ GateDetector（橙色单段 HSV + 椭圆拟合）→ PoseEstimator（cv2.solvePn
 
 | 来源 | 状态 | 说明 |
 | :--- | :--- | :--- |
-| GPS（真机） | ❌ 无硬件 | 整机没有 GPS；`GPS1_TYPE = 1` 只是固件默认的自动探测值，见 [`docs/hardware/README.md`](hardware/README.md) |
-| GPS（SITL 默认条件） | ✅ 仿真 GPS | `gate_sitl.parm` 里原来的 `GPS_TYPE,0` 在 4.6 固件下**不生效**（正确名字是 `GPS1_TYPE`），仿真一直带着 GPS 在飞；现已改成注释说明实情 |
-| GPS（SITL 无 GPS 实验） | ❌ 禁用 | `gate_sitl_nogps.parm` 的 `GPS1_TYPE,0`，只做实验用；实测行为见 [`docs/results.md` §7](results.md) |
-| 气压计 | ✅ | 只给高度，横向无约束 |
-| 光流 / 超声 | ❌ 无硬件 | 低空室内横向保持的常规方案 |
-| 视觉里程计 | ❌ 未实现 | 相机在手，是自然的下一步 |
+| GPS（真机） | 无硬件 | 整机没有 GPS；`GPS1_TYPE = 1` 只是固件默认的自动探测值，见 [`docs/hardware/README.md`](hardware/README.md) |
+| GPS（SITL 默认条件） | 仿真 GPS | `gate_sitl.parm` 里原来的 `GPS_TYPE,0` 在 4.6 固件下不生效（正确名字是 `GPS1_TYPE`），仿真一直带着 GPS 在飞；现已改成注释说明实情 |
+| GPS（SITL 无 GPS 实验） | 禁用 | `gate_sitl_nogps.parm` 的 `GPS1_TYPE,0`，只做实验用；实测行为见 [`docs/results.md` §7](results.md) |
+| 气压计 | 有 | 只给高度，横向无约束 |
+| 光流 / 超声 | 无硬件 | 低空室内横向保持的常规方案 |
+| 视觉里程计 | 未实现 | 相机在手，是自然的下一步 |
 
 **后果**：`SET_POSITION_TARGET_LOCAL_NED` 的速度设定点在真机无 GPS 时缺少横向参照，
-实际只会得到姿态倾角指令，**不是**可验证的轨迹控制。SITL 端到端运行因为有仿真 GPS，
-**不能**外推到无 GPS 定点性能（见 `docs/sitl/README.md` 运行条件与环境）。
+实际只会得到姿态倾角指令，不是可验证的轨迹控制。SITL 端到端运行因为有仿真 GPS，
+不能外推到无 GPS 定点性能（见 `docs/sitl/README.md` 运行条件与环境）。
 
 **仿真里实测到的更早一步**：把 GPS 关掉（`GPS1_TYPE,0`，其余条件不变）之后，飞控在预检
 阶段就拒绝解锁——`STATUSTEXT` 一直是 `Arm: AHRS: waiting for home`，任务机在 `ARM` 阶段
-60 s 超时后中止，飞机从未离地（[`docs/results.md` §7](results.md)）。也就是说，在当前
-EKF 源配置下，"横向参照缺失"不是飞起来之后漂移，而是**任务根本起不来**。
-这正是把"横向定位基准"列为待解决项的原因（见 §9 可选出路）。
+60 s 超时后中止，飞机从未离地（[`docs/results.md` §7](results.md)）。在当前 EKF 源配置下，
+"横向参照缺失"首先表现为任务起不来，而不是飞起来之后漂移。
 
 **可选出路**（按工程代价排序）：
 
 1. **加 GPS** —— 代价最低，但违背室内定位的目标，只适合先把外场链路跑通；
 2. **加光流传感器**（如 PMW3901 + 超声测距）—— 低空室内标准做法，硬件改动小；
-3. **视觉里程计 / 视差测速** —— 用现有 RGB-D 相机，研究价值最高，但需把深度真正接进估计器（呼应 ADR-2 尚未接入的深度流）。
+3. **视觉里程计 / 视差测速** —— 用现有 RGB-D 相机，研究价值最高，但要把深度真正接进估计器（ADR-2 里那条尚未接入的深度流）。
 
-在补上其中一条之前，真机「自主穿环」不具备可验证的横向控制语义。这是**已知未闭合项**，
-不是疏漏；任何真机结论都必须以此为前提。
-
-## 10. 为什么这个架构横跨 ECE 子领域
-
-- **嵌入式系统**：STM32H743 飞控 + Raspberry Pi 5 机载电脑的分层协同，UART/MAVLink 异构通信
-- **控制理论**：四路 PID 视觉伺服（抗饱和、微分低通、死区复位）+ 有限状态机
-- **计算机视觉**：双段 HSV 分割、轮廓/椭圆拟合；（早期栈）单目 PnP 位姿估计与坐标变换
-- **系统集成**：硬件选型（F722→H7 的协议/Flash 约束分析）、fail-safe、硬件抽象层
-
-从感知到执行构成一个完整的信息物理系统 (cyber-physical system) 闭环。
+在补上其中一条之前，真机上的「自主穿环」没有可验证的横向控制语义。这一项一直在待办里，
+任何真机结论都要以它为前提。

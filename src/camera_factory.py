@@ -26,6 +26,7 @@ def create_camera(mode: str, cfg: dict | None = None,
                 "world camera requires a pose_provider (flight controller pose)")
         world = cfg.get("world", {})
         center = world.get("ring_center_xyz", (3.0, 1.0, -1.0))
+        offset = world.get("camera_offset_body_xyz", (0.0, 0.0, 0.0))
         return PoseCamera(
             pose_provider=pose_provider,
             width=int(cfg.get("width", 640)),
@@ -37,6 +38,7 @@ def create_camera(mode: str, cfg: dict | None = None,
                 radius_m=float(world.get("ring_radius_m", 0.5)),
                 tube_m=float(world.get("ring_tube_m", 0.04)),
             ),
+            camera_offset_body_xyz=tuple(float(v) for v in offset),
         )
     if mode == "mock":
         return MockCamera(

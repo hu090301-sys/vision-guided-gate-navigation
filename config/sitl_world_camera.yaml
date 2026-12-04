@@ -61,6 +61,9 @@ vision:
       ring_center_xyz: [3.0, 1.0, -1.0]
       ring_radius_m: 0.5
       ring_tube_m: 0.04
+      # 相机光心相对机体原点的偏移（机体系，米）。入库的三次穿环运行是
+      # [0, 0, 0]（光心与机体重合）；真机测出安装位置后填这里。
+      camera_offset_body_xyz: [0.0, 0.0, 0.0]
   red_ring:
     h1_low: 0
     h1_high: 10

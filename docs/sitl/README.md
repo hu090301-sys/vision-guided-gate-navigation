@@ -1,6 +1,6 @@
 # SITL 端到端遥测日志
 
-这里保存 `main.py --sitl` 对**真实 ArduPilot SITL 实例**跑完整 11 状态任务时留下的遥测记录。
+这里保存 `main.py --sitl` 对 ArduPilot SITL 实例跑完整 11 状态任务时留下的遥测记录。
 
 | 运行 | 感知源 | 条件 | 遥测 |
 | :--- | :--- | :--- | :--- |
@@ -12,7 +12,8 @@
 | 2026-12-04 穿环精度 ×3（冷启动） | `PoseCamera`（world，按位姿渲染） | 同一配置 + 垂直通道拆量纲 + 穿环段视觉 | `2026-12-04_sitl_world_camera_pass1..3.*` |
 
 `world` 全部运行都是**合成画面**（针孔投影），不是真实相机实拍；环由 `LOCAL_POSITION_NED`
-+ `ATTITUDE` 实时渲染，飞机不动画面就不动。分析见
++ `ATTITUDE` 实时渲染，飞机不动画面就不动。相机光心按与机体原点重合处理
+（`camera_offset_body_xyz` 为 0）。分析见
 [`scripts/analyze_world_camera.py`](../../scripts/analyze_world_camera.py) 与
 [`docs/results.md` §9](../results.md)。
 

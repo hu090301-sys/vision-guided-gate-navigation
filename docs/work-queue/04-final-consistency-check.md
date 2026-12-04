@@ -106,9 +106,12 @@ TZ=UTC python -m pytest tests/ -q
 - 第 4 步查出的不一致并已修：架构 §2 相机列表与 §7 硬件抽象表缺 `VideoCamera`/`PoseCamera`；README 文件树缺 `sim_camera.py`；两处已补
 - 第 5 步跑不通的命令：0。三条 `scripts/analyze_*.py` 命令按文档原样执行成功
 - 第 6 步：`ruff` All checks passed；`pytest` 195 passed；`TZ=UTC pytest` 195 passed；覆盖率 `TOTAL 1272/274 → 78%`（line-rate 0.7846），三处文档已同步；CI 推送后确认
-- 第 7 步查出的孤儿文件：`config/sitl_heartbeat.yaml`（0 引用）→ 已在 results §8.1 引用并入库；`docs/sitl/2026-12-04_sitl_real_perception.bin` 仍未跟踪且无文档引用，按既有约定保持不入仓
+- 第 7 步查出的孤儿文件：`config/sitl_heartbeat.yaml`（0 引用）→ 已在 results §8.1 引用并入库；`docs/sitl/2026-12-04_sitl_real_perception.bin` 当时未跟踪，后来并入仓库（它是 §5 那次运行的机载日志，`.gitignore` 本就显式允许 `docs/sitl/*.bin`）
 - 覆盖率口径变化：77% → 78%，原因是本轮新增心跳/相机/分析代码有测试覆盖；不是放宽阈值
 
 **后续变化**：队列 `06` 修完垂直量纲与穿环段视觉后，测试数 195 → **200**，覆盖率
-78% → **79%**（`TOTAL 1281/274`，line-rate 0.7861）。本文件上面记录的是 04 收口当时的
-一致状态，不是当前状态；当前数字以 `README`、`docs/results.md` §4 为准。
+78% → **79%**（`TOTAL 1281/274`，line-rate 0.7861）。之后给 `PoseCamera` 加了相机安装偏移
+配置项与其 3 个用例，现在是 **203** 个用例、`TOTAL 1288/275`、line-rate 0.7865。
+
+本文件上面记录的是 04 收口当时的一致状态，不是当前状态；当前数字以 `README`、
+`docs/results.md` §4 为准。

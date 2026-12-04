@@ -30,7 +30,7 @@ ruff check . --fix
 ## 测试
 
 ```bash
-# 全量测试（200 个单元测试）
+# 全量测试（203 个单元测试）
 pytest tests/ -v
 
 # 带覆盖率
@@ -46,8 +46,9 @@ pytest tests/ --cov=. --cov-report=term-missing
 
 ## 待办工作项
 
-需要 Linux + ArduPilot SITL 环境才能做的未完成工作，列在 [`docs/work-queue/`](work-queue/README.md)，
-按编号顺序执行；每个任务自带背景、步骤、完成标准和禁止事项。
+[`docs/work-queue/`](work-queue/README.md) 里的 01–06 已全部完成，文件作为记录保留：每一项都写了
+背景、步骤、完成标准和禁止事项，可以照着复跑。不做完这些也能提交 PR，但涉及 SITL 数字的改动
+需要能重新生成对应的日志。
 
 ## 提交规范
 

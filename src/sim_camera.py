@@ -66,7 +66,13 @@ class RingWorld:
 
 @dataclass
 class PoseCamera:
-    """针孔相机：环的画面位置完全由 pose_provider() 的位姿决定。"""
+    """针孔相机：环的画面位置完全由 pose_provider() 的位姿决定。
+
+    camera_offset_body_xyz 是相机光心相对机体原点的位置（机体系，米）。
+    默认 0 表示光心与机体重合——入库的三次穿环运行就是这个假设。
+    真机把相机前置或抬高时填这个值，投影会跟着平移；只建模平移，
+    不建模相机相对机体的俯仰/偏航安装角。
+    """
 
     pose_provider: Callable[[], Pose]
     width: int = 640
@@ -74,6 +80,7 @@ class PoseCamera:
     fx: float = 554.0   # 640 px / (2 tan 30°) ≈ 554，水平视场约 60°
     fy: float = 554.0
     ring: RingWorld = field(default_factory=RingWorld)
+    camera_offset_body_xyz: tuple[float, float, float] = (0.0, 0.0, 0.0)
     samples: int = 48       # 环的圆采样点数，投影后自然成为透视椭圆
     min_stroke_px: int = 3  # 环管径远处的投影会小于 1 px，给检测器留可见宽度
     _released: bool = field(default=False, init=False, repr=False)
@@ -86,10 +93,18 @@ class PoseCamera:
     def cy(self) -> float:
         return self.height / 2.0
 
+    def camera_position_ned(self, pos: Sequence[float],
+                            q: Sequence[float]) -> np.ndarray:
+        """光心在世界系（NED）里的位置：机体位置 + 机体系偏移转到世界系。"""
+        offset = np.asarray(self.camera_offset_body_xyz, dtype=float)
+        if not offset.any():
+            return np.asarray(pos, dtype=float)
+        return np.asarray(pos, dtype=float) + body_to_ned_matrix(q) @ offset
+
     def world_to_camera(self, point_xyz: Sequence[float], pos: Sequence[float],
                         q: Sequence[float]) -> np.ndarray:
-        """世界系点 → 机体系（=相机系）向量。"""
-        d_world = np.asarray(point_xyz, dtype=float) - np.asarray(pos, dtype=float)
+        """世界系点 → 相机系（=机体系，两轴平行）向量。"""
+        d_world = np.asarray(point_xyz, dtype=float) - self.camera_position_ned(pos, q)
         # body→NED 的矩阵是 R，世界向量转回机体要用 Rᵀ（正交阵即逆）
         return body_to_ned_matrix(q).T @ d_world
 

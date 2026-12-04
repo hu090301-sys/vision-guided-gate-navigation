@@ -58,13 +58,14 @@ python scripts/analyze_world_camera.py docs/sitl/2026-12-04_sitl_world_camera_pa
     --ring-xyz 3.0,1.0,-1.0 --ring-radius 0.5 --vehicle-radius 0.15
 ```
 
-## 没有做的事
+## 改了什么，没改什么
 
-- 没有调 PID 增益、没有调 `align_tolerance_px`、没有调检测阈值。改动只有两处结构：
-  拆通道、把 `PASS_RING` 的视觉可用性接回来。
-- 没有把"合成画面里穿过"写成"真实视觉穿环成功"。画面是针孔投影，无光照、无纹理、
-  无镜头畸变；真机没有 GPS、没有横向定位基准（`docs/architecture.md` §9）。
-- 没有用真机试。这一层要等定位方案与场地确认后才能做。
+改动只有两处结构：拆垂直通道、把 `PASS_RING` 的视觉可用性接回来。PID 增益、
+`align_tolerance_px`、检测阈值都没动。
+
+画面的边界：`world` 相机是针孔投影，无光照、无纹理、无镜头畸变；环心是理想化轮廓。真机没有
+GPS、没有横向定位基准（`docs/architecture.md` §9），也没有量过相机安装位置——这一项已经做成
+配置项（`camera_offset_body_xyz`），入库的三次运行按 0 处理。真机飞行本身还没有做。
 
 ## 已知残余
 

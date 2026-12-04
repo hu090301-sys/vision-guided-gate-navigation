@@ -68,6 +68,38 @@ def test_ring_projected_extent_matches_fx_r_over_depth():
     assert (max(vs) - min(vs)) / 2.0 == pytest.approx(554.0 * 0.5 / 3.0, abs=0.5)
 
 
+# ---- 相机安装偏移 ----
+
+def test_camera_offset_moves_the_optical_centre_forward():
+    """相机前置 0.5 m → 深度少 0.5 m，横向像素按新深度变大。"""
+    cam = PoseCamera(lambda: ((0, 0, 0), IDENTITY_Q),
+                     ring=RingWorld(center_xyz=RING),
+                     camera_offset_body_xyz=(0.5, 0.0, 0.0))
+    u, _, depth = cam.project_point(RING, (0, 0, 0), IDENTITY_Q)
+    assert depth == pytest.approx(2.5)
+    assert u == pytest.approx(320.0 + 554.0 * 1.0 / 2.5)
+
+
+def test_camera_offset_is_expressed_in_the_body_frame():
+    """机头朝东时，机体系 +x 的偏移落在世界 +y 上。"""
+    q = _yaw_quat(90.0)
+    cam = PoseCamera(lambda: ((0, 0, 0), q),
+                     ring=RingWorld(center_xyz=RING),
+                     camera_offset_body_xyz=(0.5, 0.0, 0.0))
+    cam_pos = cam.camera_position_ned((0, 0, 0), q)
+    assert cam_pos == pytest.approx([0.0, 0.5, 0.0], abs=1e-9)
+
+
+def test_zero_offset_keeps_the_committed_runs_reproducible():
+    """默认偏移为 0 时，投影与入库运行用的完全一致。"""
+    a = _camera().project_point(RING, (0, 0, 0), IDENTITY_Q)
+    b = PoseCamera(lambda: ((0, 0, 0), IDENTITY_Q),
+                   ring=RingWorld(center_xyz=RING),
+                   camera_offset_body_xyz=(0.0, 0.0, 0.0)
+                   ).project_point(RING, (0, 0, 0), IDENTITY_Q)
+    assert a == b
+
+
 def test_point_behind_camera_is_not_projected():
     cam = _camera()
     assert cam.project_point((-3.0, 1.0, -1.0), (0, 0, 0), IDENTITY_Q) is None

@@ -4,21 +4,32 @@
 [![license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-blue.svg)](https://www.python.org/)
 
-A layered, ROS-free autonomous navigation stack for a quadrotor — from perception to actuation on an embedded Linux platform.
+Vision-guided ring traversal on a small quadrotor. Perception, mission logic and visual servoing run on a Raspberry Pi 5; attitude control stays in ArduPilot. No ROS.
 
 > **Platform:** Raspberry Pi 5 (Ubuntu) · Holybro Kakute H7 V1.5 (STM32H743) · ArduPilot Copter **4.6** (hardware reads back 4.6.3 stable) · MAVLink · OpenCV
-> **Focus:** vision-based autonomous navigation · embedded systems · control · computer vision
-> **Evidence:** 1251-parameter read-back from the physical controller · 22 committed logs from 10 ArduPilot runs (MAVLink tlog, DataFlash, mission log) · 5/5 cold-start trials · 3/3 through-ring trials with ≥0.30 m clearance · tests that fail when a published number drifts from its log
+> **Evidence:** 1251-parameter read-back from the physical controller · 23 committed logs from 10 ArduPilot runs (MAVLink tlog, DataFlash, mission log) · 5/5 cold-start trials · 3/3 through-ring trials with ≥0.30 m clearance · tests that fail when a published number drifts from its log
 > 中文版见 [README.zh-CN.md](README.zh-CN.md)
 
-## Why this project matters
+## What the aircraft does
 
-A complete **cyber-physical system** — not a scripted demo — spanning four ECE sub-domains:
+The mission is fixed: take off to 1.5 m, find a red ring, align to it from the camera image,
+fly through it, land. The Pi runs that loop at 15 Hz and sends body-frame velocity setpoints.
+Attitude estimation and motor mixing stay inside ArduPilot, so the aircraft keeps hovering if
+the companion process dies.
 
-- **Embedded systems** — layered STM32H743 flight controller ↔ Raspberry Pi 5 companion computer, UART/MAVLink heterogeneous communication, hardware selection driven by protocol/flash-capacity analysis (F722 → H743).
-- **Control theory** — image-based visual servoing (IBVS) with a four-channel PID (anti-windup, derivative low-pass, deadband with derivative-kick reset) mapping pixel error straight to velocity setpoints, plus an 11-state navigation state machine.
-- **Computer vision** — dual-window HSV segmentation (red spans the 0°/180° hue boundary) with contour/ellipse fitting (main stack); monocular PnP pose estimation with ambiguity resolution for GPS-denied navigation (early stack).
-- **Systems integration** — three-tier safety gating, heartbeat/ACK-based fail-safe, and a mock hardware layer that lets the whole mission run without a vehicle.
+The code follows the loop:
+
+- `vision/ring_detector.py` — dual-window HSV (red wraps the 0°/180° hue boundary), morphological
+  cleanup, contour and ellipse fitting, ring centre in pixels.
+- `mission/sitl_mission.py` — 11 states; every non-terminal one has a timeout and an edge to ABORT.
+- `src/visual_servo.py` — four PID channels, pixel error to `vx, vy, vz, yaw_rate`, plus a constant
+  forward feed for the pass.
+- `src/mavlink_sitl.py` — pymavlink link: connect and ACK timeouts, telemetry thread, optional
+  GCS heartbeat.
+
+An older stack (`perception/`, `control/`, `communication/`) solves the same problem with monocular
+PnP instead of pixel-error servoing. It is kept as a reference; the section on repository layout
+below says which one is the entry point.
 
 ### Main stack at a glance
 
@@ -30,11 +41,16 @@ flowchart TD
     A -->|"pose → projected ring image (world camera, SITL measured)"| P
 ```
 
-The feedback edge is measured, not assumed: the `world` camera renders the ring from the aircraft's actual position/attitude, so convergence can only come from the controller's own velocity commands. That loop handed over three defects in sequence — the pixel-error-to-velocity axis mapping, a vertical channel where one PID consumed both metres and pixels, and a pass phase that gave up on vision too early. With all three fixed, three cold starts cross the ring plane 0.013–0.054 m from its centre, leaving ≥0.30 m of single-side clearance after subtracting the airframe radius — see [results §9](docs/results.md) and [work queue 06](docs/work-queue/06-through-ring-accuracy.md).
+The loop closes through the `world` camera. It draws the ring from the aircraft's own position and
+attitude, so the only thing that can bring the ring to the centre of the frame is the velocity
+command the controller just sent. Closing that loop exposed three defects in sequence; with all
+three fixed, three cold starts cross the ring plane 0.013–0.054 m from its centre, which leaves
+≥0.30 m of single-side clearance after subtracting the airframe radius
+([results §9](docs/results.md), [work queue 06](docs/work-queue/06-through-ring-accuracy.md)).
 
 | Metric | Value |
 | :--- | :--- |
-| Test suite | 200 unit tests, all passing |
+| Test suite | 203 unit tests, all passing |
 | Perception latency | 1.2 ms/frame (synthetic) · 1.9 ms/frame (test gate image), 640×480¹ |
 | Detection rate | 142/180 = 78.9% on the test gate video |
 | End-to-end SITL | full 11-state path to `FINISH`, **5/5** cold-start trials |
@@ -46,10 +62,10 @@ The feedback edge is measured, not assumed: the `world` camera renders the ring 
 | Languages | ~3,700 lines Python + ~665 lines C++ |
 
 ¹ measured on an x86-64 dev machine; Raspberry Pi 5 figures pending.
-² `python -m pytest tests/ --cov=. --cov-report=term` → `TOTAL ... 79%` (line-rate 0.7861 in `coverage.xml`); measured on Python 3.10. See [**Measured results**](docs/results.md).
+² `python -m pytest tests/ --cov=. --cov-report=term` → `TOTAL ... 79%` (line-rate 0.7865 in `coverage.xml`); measured on Python 3.10. See [**Measured results**](docs/results.md).
 ³ `GPS1_TYPE=0` and everything else unchanged; 3/3 cold-start runs identical. See [`docs/results.md` §7](docs/results.md).
 
-📚 **Deeper reading:** [**Measured results**](docs/results.md) · [System architecture](docs/architecture.md) · [Design decisions (ADR)](docs/design-decisions.md) · [Contributing](docs/contributing.md)
+**Further reading:** [Measured results](docs/results.md) · [System architecture](docs/architecture.md) · [Design decisions (ADR)](docs/design-decisions.md) · [Contributing](docs/contributing.md)
 
 ## Validation status
 
@@ -68,29 +84,24 @@ its log (`tests/test_telemetry_tools.py`, `tests/test_analyze_gps_denied.py`,
 | Perception | 142/180 = 78.9% on the test-gate video, 1.2–1.9 ms/frame | `scripts/bench_perception.py`, 640×480 |
 | Fail-safe | Pre-arm refusal without GPS; GCS failsafe → RTL when the heartbeat stops | 3 cold starts + control experiment |
 
-Flight-side runs execute against an ArduPilot SITL instance (quad frame, simulated GPS);
-the hardware rows above are identification and firmware state of the physical controller.
-What remains before an airframe flight test is tracked in the [work queue](docs/work-queue/README.md).
+Flight-side runs execute against an ArduPilot SITL instance (quad frame, simulated GPS); the
+hardware rows are identification and firmware state of the physical controller. What stands
+between this and an airframe flight test is listed under [known limitations](#known-limitations).
 
-One link layer, two transports: `SitlController` opens whatever `mavlink_connection` string it is
-given, so the same command layer that drives the SITL runs over `udp:` drives a real aircraft over
-`serial:/dev/ttyACM0` (`app.mode: real` refuses to start without one, in `src/controller_factory.py`).
+`SitlController` opens whatever `mavlink_connection` string it is given, so the same command path
+that drives SITL over `udp:` drives an aircraft over `serial:/dev/ttyACM0`. `app.mode: real`
+refuses to start without a connection string (`src/controller_factory.py`).
 
-### Two findings worth reading
+### What the closed loop exposed
 
-- **Three real control defects, exposed only by closing the loop.** The `world` camera renders
-  the ring from the aircraft's actual pose, so convergence can come from nothing but the controller.
-  The loop gave them up one at a time: the pixel-error-to-velocity axis mapping (alignment
-  20 s timeout → 8.21 s convergence, lateral miss 1.866 m → 0.252 m); a vertical channel where a
-  single PID consumed both metres and pixels, driving height into a self-excited oscillation
-  between 0.39 m and 1.73 m; and a `PASS_RING` phase that stopped looking at the ring and carried
-  that oscillation peak into the gate. After all three, three cold starts cross the plane
-  0.013–0.054 m from centre, with ≥0.30 m clearance left after the airframe radius
-  ([results §9](docs/results.md), [work queue 06](docs/work-queue/06-through-ring-accuracy.md)).
-  The earlier `mock` / `video` cameras could not expose any of them: their images do not respond to
-  motion, and the state machine reached `FINISH` regardless.
-  The earlier `mock` and `video` sources never exposed this: both render frames independently of
-  motion, and the state machine reaches `FINISH` either way.
+- **Three control defects, all invisible until the loop was closed.** The `world` camera draws
+  the ring from the aircraft's pose, so if the ring moves toward the centre of the frame, the
+  controller moved it. The loop gave them up one at a time: `ex` and `ey` went to the wrong axes
+  (alignment ran out its 20 s timeout, lateral miss 1.866 m; 8.21 s and 0.252 m after the fix);
+  the vertical channel fed one PID both metres and pixels, which put height into a 0.39–1.73 m
+  oscillation; `PASS_RING` then stopped looking at the ring altogether and carried that
+  oscillation peak through the gate. The `mock` and `video` cameras show none of this — their
+  frames ignore motion, and the state machine reaches `FINISH` either way.
 - **Parameters the firmware was silently dropping.** A read-back on a running instance showed
   `GPS_TYPE` and `FS_GCS_ENABL` being discarded under 4.6 (they are now `GPS1_TYPE` /
   `FS_GCS_ENABLE`), so every logged run had flown with GPS while the file claimed otherwise.
@@ -101,23 +112,28 @@ given, so the same command layer that drives the SITL runs over `udp:` drives a 
   enabled an interrupted heartbeat made the flight controller switch to RTL. See
   [results §7–§8.1](docs/results.md).
 
-**Tests:** 200 unit tests pass on a hardware-less machine (`200 passed`; on a host with a real
+**Tests:** 203 unit tests pass on a hardware-less machine (`203 passed`; on a host with a real
 `/dev/video*` the three no-hardware camera cases skip). CI covers 3 Python versions + lint + coverage.
 
 
 ![Demo: ring detection + PnP pose + four-state navigation + velocity commands](docs/demo.gif)
 
-*This GIF demonstrates the **early (reference) stack**, not the main stack: the green ellipse is the detection output, the bottom bar shows live velocity commands and estimated distance, and the four states come from the PnP-based state machine (`scripts/make_demo.py` → `control/state_machine.py` + `perception/pose_estimator.py`). The main stack uses IBVS with an 11-state mission instead. The traverse distance threshold is relaxed in the demo so all four states appear in a short clip; see `config/gate_config.yaml` for production values.*
+*This clip is the early (reference) stack, not the main stack. The green ellipse is the detection
+output, the bottom bar shows live velocity commands and estimated distance, and the four states come
+from the PnP state machine (`scripts/make_demo.py` → `control/state_machine.py` +
+`perception/pose_estimator.py`). The traverse threshold is relaxed so all four states fit in a short
+clip; production values are in `config/gate_config.yaml`.*
 
 ---
 
 ## Repository layout — which entry point is main?
 
-This repository contains **two generations** of the project. Both are kept to show the engineering evolution. **The main stack is the primary entry point**: it carries the PID visual servoing, the 11-state mission and the safety gates. The early stack is kept as a reference implementation.
+Two generations of the project live side by side. **The main stack is the entry point**: PID visual
+servoing, the 11-state mission, the safety gates. The early stack is a reference implementation.
 
 | Generation | Entry point | Scale | Role |
 | :--- | :--- | :--- | :--- |
-| **Main stack (primary entry point)** | `main.py` + `src/` + `vision/` + `mission/` | ~1,700 lines, 200 tests | Full 5-layer stack: PID visual servoing, dual-window red-ring HSV, 11-state SITL mission, safety gates, camera HAL. |
+| **Main stack (primary entry point)** | `main.py` + `src/` + `vision/` + `mission/` | ~1,700 lines, 203 tests | Full 5-layer stack: PID visual servoing, dual-window red-ring HSV, 11-state SITL mission, safety gates, camera HAL. |
 | Early stack (reference) | `scripts/run_navigation.py` + `perception/` + `control/` + `communication/` | ~1,400 lines; tests live in the main suite | Simpler PnP-based stack; kept because it documents the camera-to-body frame-convention fix and the MAVLink failsafe design. Not the main entry point. |
 | Legacy C++ detector | `legacy/orbbec_circle_detection/` | 665 lines, 4 modules + CMake | Feb 2026 Orbbec-camera circle detector (`cv::HoughCircles`), preserved as historical code. |
 
@@ -142,7 +158,7 @@ The two stacks use separate configuration files — `config.yaml` for the main s
 | | `hsv_calibrator.py` | 10 trackbars + 6 presets + JSON profile manager |
 | `mission/` | `state_machine.py` | 10-state mission + `DemoSimulation` (Gaussian-random-walk wind model) |
 | | `sitl_mission.py` | 11-state full SITL autonomous-flight state machine |
-| `tests/` | 16 test files | 200 unit tests |
+| `tests/` | 16 test files | 203 unit tests |
 
 ---
 
@@ -165,7 +181,7 @@ Flight controller  Kakute H7 (STM32H743) + ArduPilot
    └─ DShot ESC → four motors
 ```
 
-**Layering principle:** the companion computer runs perception/decision at 20 Hz; the flight controller runs attitude stabilization at 400+ Hz. The companion only sends **velocity setpoints** — attitude estimation and motor mixing stay entirely inside ArduPilot, so the aircraft remains self-stabilizing even if the upper layer crashes.
+**Layering principle:** the companion computer runs perception and decision at 15 Hz; the flight controller runs attitude stabilization at 400+ Hz. The companion only sends **velocity setpoints** — attitude estimation and motor mixing stay inside ArduPilot, so the aircraft remains self-stabilizing even if the upper layer crashes.
 
 ### Why an H743 flight controller (hardware selection evolution)
 
@@ -177,7 +193,8 @@ The project started on a **RadioLink F722 (STM32F722) + Betaflight** for motor-d
 | **Flash** | STM32F722 has only 512 KB internal flash | Cannot fit ArduPilot firmware (the 16 MB on-board is blackbox logging, not firmware) |
 | **UART** | Too few free UARTs; early workarounds used USB virtual serial | Unreliable under vibration; H743 has enough UARTs for receiver on UART1 and companion on Telem2 |
 
-Moving to H743 enabled the GUIDED-mode MAVLink visual-servoing loop. **Lesson:** verify that a flight controller can carry the target protocol stack before committing to it — otherwise everything downstream is a patch.
+Moving to H743 is what made the GUIDED-mode visual-servoing loop possible. The constraint worth
+checking before committing to a board is the protocol stack, not the clock speed.
 
 ### Project timeline
 
@@ -187,13 +204,13 @@ Moving to H743 enabled the GUIDED-mode MAVLink visual-servoing loop. **Lesson:**
 | 2025.08.04–08 | Raspberry Pi Ubuntu + ROS2; Orbbec Astra Mini Pro camera driver working (rqt image output) |
 | 2025.08.09 | Ran MAVLink code (`mavlink_venv`) |
 | 2025.08.14 | Studied PX4-Avoidance open-source obstacle avoidance |
-| **2025.08.17** | **Received Kakute H7 V1.5; flashed ArduPilot Copter stable-4.6.2 (from stock Betaflight) via Mission Planner** — flight-controller migration complete |
+| **2025.08.17** | **Received Kakute H7 V1.5; flashed ArduPilot Copter (then stable-4.6.2) over the stock Betaflight firmware via Mission Planner** |
 | 2025.11.01 | Battery charger (b6ac) setup for real-hardware power |
 | 2026.01.16 | Ubuntu 22.04 dual-boot; full SITL chain (ArduPilot build + MAVProxy + pymavlink) |
 | 2026.01.19 | Python control scripts: `takeoff_land.py`, `fly_square.py` (validated NED position control) |
 | 2026.01.21–23 | ROS2 compatibility troubleshooting; switched to Orbbec SDK direct capture |
 | 2026.02.03 | Reinstalled SDK1 (Astra Mini Pro does not support SDK2); `pyorbbecsdk` import verified |
-| 2026.11–12 | Consolidated the navigation stack (PID visual servoing, 11-state mission, safety gates; 200 unit tests), English README, published on GitHub |
+| 2026.11–12 | Consolidated the navigation stack (PID visual servoing, 11-state mission, safety gates; 203 unit tests), English README, published on GitHub. The controller now reads back Copter 4.6.3 |
 
 ---
 
@@ -222,15 +239,22 @@ python scripts/run_navigation.py --source video --video data/test_gate.mp4 --no-
 
 Detection boxes, current state, and velocity commands are displayed on screen; `[DRY-RUN]` logs print controller output.
 
-### 3. Unit tests (200 tests)
+### 3. Unit tests (203 tests)
 
 ```bash
 python -m pytest tests/ -q
 ```
 
-Covers: ring detection, false-positive suppression, frame-rescale coordinate recovery, PnP validity, velocity saturation, four-state transitions, PID anti-windup, deadzone derivative-kick fix, blind-pass forward feed, blind-search altitude hold, safety gates, six HSV presets, Gaussian wind walk, and the full 11-state mission (against a mock vehicle). The failure paths are tested too: stage timeouts, link loss mid-flight, disarm on touchdown, stale-command ACKs, telemetry-thread failure, and the blind-pass policy switch between simulation and real hardware. The numbers quoted from `docs/sitl/` — including the GPS-denied observation table — are pinned to the committed logs, so they cannot drift from the evidence.
+The suite covers detection and its failure modes, four-state transitions, PnP validity, PID
+anti-windup, the deadzone derivative reset, blind-pass feed-forward, blind-search altitude hold,
+the safety gates, the HSV presets, the wind model, and the full 11-state mission against a mock
+vehicle. Failure paths get the same treatment: stage timeouts, link loss mid-flight, disarm on
+touchdown, stale ACKs, a telemetry thread that dies, and the pass policy switching between
+simulation and hardware. Numbers quoted from `docs/sitl/` are pinned to the committed logs.
 
-> Note: in the synthetic video, even at maximum apparent size the PnP result bottoms out near 1.2 m (the gate is 0.5 m in radius), so replay reaches ALIGN but cannot trigger TRAVERSE (<0.35 m). This is geometrically consistent, not a bug; TRAVERSE is covered by unit tests and triggers naturally on real hardware.
+> In the synthetic video the PnP estimate bottoms out near 1.2 m even at maximum apparent size
+> (the gate is 0.5 m in radius), so replay reaches ALIGN but never triggers TRAVERSE (<0.35 m).
+> That is geometry, not a bug: TRAVERSE is covered by unit tests and triggers on hardware.
 
 ### 4. Main-stack entry point (three modes)
 
@@ -275,7 +299,7 @@ The receiver remains on UART1 (`RX1`) and does not conflict with Telem2.
 
 ---
 
-## ⚠️ Real-hardware safety checklist
+## Real-hardware safety checklist
 
 1. **Propellers-off ground test:** use Mission Planner's `MAV_CMD_DO_MOTOR_TEST` to verify each motor's direction, including the `SERVO*_REVERSED` correction on motors 2 and 4.
 2. **RC override:** the receiver (CRSF/SBUS over UART1) must be able to switch back to manual mode at any time.
@@ -290,7 +314,7 @@ The receiver remains on UART1 (`RX1`) and does not conflict with Telem2.
 | Part | Model / spec | Notes |
 | :--- | :--- | :--- |
 | Companion computer | Raspberry Pi 5, Ubuntu | Target deployment platform |
-| Flight controller | Holybro Kakute H7 V1.5 (STM32H743) | ArduPilot Copter stable-4.6.2; GUIDED-mode MAVLink |
+| Flight controller | Holybro Kakute H7 V1.5 (STM32H743) | ArduPilot Copter 4.6, reads back 4.6.3; GUIDED-mode MAVLink |
 | Depth camera | Orbbec Astra Mini Pro | RGB-D; color+depth driver in `camera_real.py`; depth not yet in the control loop |
 | General USB camera | Any UVC device | OpenCV `VideoCapture`; `vision.camera.mode: usb` |
 | Pi CSI camera | picamera2 | `vision.camera.mode: csi` |
@@ -300,7 +324,9 @@ The receiver remains on UART1 (`RX1`) and does not conflict with Telem2.
 | Receiver | Serial RC receiver (CRSF/SBUS) | On UART1; manual override |
 | Telemetry link | MAVLink over UART Telem2, 115200 baud | Companion ↔ flight controller |
 
-**Hardware photos are archived** in [`docs/hardware/`](docs/hardware/README.md): flight controller, board and assembled airframe, plus a 2026-12-04 read-only identification record (Copter 4.6.3, 1251 parameters). The photos establish that a physical platform exists; they are **not** evidence of a real flight.
+Photos are archived in [`docs/hardware/`](docs/hardware/README.md) together with the 2026-12-04
+read-only identification record (Copter 4.6.3, 1251 parameters, `FS_GCS_ENABLE=0`). They establish
+that the airframe exists and what firmware it runs. They are not a flight record.
 
 ---
 
@@ -325,14 +351,16 @@ All parameters are externalized:
 
 Stated against the **main stack** (see [Validation status](#validation-status) for the evidence behind each row):
 
-- **No validated lateral pose source on real hardware.** Body-frame velocity commands need a lateral position/velocity estimate. SITL has simulated GPS; the assembled vehicle has neither GPS nor optical flow, so real-world cross-track control is not a closed loop yet. In simulation, disabling GPS (`GPS1_TYPE=0`) stops the mission even earlier — the flight controller refuses to arm — which is measured, not inferred; whether the physical vehicle behaves the same is **not** known. See [architecture §9](docs/architecture.md) and [`docs/results.md` §7](docs/results.md).
-- **Vision is validated to centimetres on synthetic imagery, not on a real camera.** The `world` camera renders the ring from the aircraft's true pose; three cold starts cross the plane 0.013–0.054 m from centre (≥0.30 m clearance after the airframe radius), after fixing the axis mapping, the vertical channel's mixed units and the blind pass phase. But that image is a pinhole projection with no lighting, texture or lens distortion, and the physical vehicle has neither GPS nor a validated lateral pose source, so this layer waits on hardware. See [results §9](docs/results.md).
-- **Single gate.** `ALIGN_RING → PASS_RING` handles one ring; continuous multi-gate runs require resetting the state machine.
-- **Color detection is lighting-sensitive.** The six HSV presets help, but strong outdoor sunlight may still require a polarizer or ArUco/AprilTag markers.
-- **Depth is not fused.** The early stack captured Orbbec RGB-D data; the main stack does not feed depth into the guidance loop.
-- **Raspberry Pi 5 figures are pending.** Latency numbers were measured on an x86-64 dev machine, not on the target platform.
+- **No validated lateral pose source on real hardware.** Body-frame velocity commands need a lateral position or velocity estimate. SITL has simulated GPS; the assembled vehicle has neither GPS nor optical flow, so cross-track control is not closed on hardware. Disabling GPS in simulation stops the mission earlier still: the flight controller refuses to arm. That is measured in SITL; whether the airframe behaves the same is unknown. See [architecture §9](docs/architecture.md) and [`docs/results.md` §7](docs/results.md).
+- **Vision is validated to centimetres, but on synthetic imagery.** Three cold starts cross the ring plane 0.013–0.054 m from centre, ≥0.30 m of clearance after the airframe radius. The image behind those numbers is a pinhole projection: no lighting, no texture, no lens distortion. Camera mounting offset is a config field (`camera_offset_body_xyz`), left at zero here because it has not been measured on the airframe. See [results §9](docs/results.md).
+- **Single gate.** `ALIGN_RING → PASS_RING` handles one ring; a multi-gate run means resetting the state machine.
+- **Colour detection is lighting-sensitive.** The six HSV presets help; strong sunlight may still need a polarizer or ArUco/AprilTag markers.
+- **Depth is not fused.** The early stack captured Orbbec RGB-D; the main stack does not feed depth into the guidance loop.
+- **Raspberry Pi 5 figures are pending.** Latency was measured on an x86-64 dev machine, not on the target board.
 
-Open work, in the order the repository treats it: bring the aircraft through the ring with the pose-aware camera (06), then fuse depth / add fiducial robustness. Queues 01 (re-fly on hardened code), 02 (GPS-denied behaviour), 03 (pose-aware camera + axis-mapping fix), 04 (consistency check) and 05 (optional GCS heartbeat) are done. See [work queue](docs/work-queue/README.md).
+The work queue (01–06) is closed. What is left needs hardware: a lateral pose source, a measured
+camera mounting offset, and a flight test. Those are decisions and bench work, not code, so they
+sit in the "out of scope" section of the [work queue](docs/work-queue/README.md).
 
 ---
 
