@@ -41,7 +41,8 @@ pytest tests/ --cov=. --cov-report=term-missing
 硬件粘合层（`mavlink_bridge.py`、`camera_real.py`、`mavlink_sitl.py`）需真实
 飞控/摄像头/网络，属于集成测试范畴，不在单元测试覆盖范围内。
 
-3. 保持遥控器手动接管（接收机 UART1）随时可用
+> 真机安全提醒：保持遥控器手动接管（接收机 UART1）随时可用。
+> 完整清单见 `README.zh-CN.md` 的「真机安全清单」一节。
 
 ## 待办工作项
 

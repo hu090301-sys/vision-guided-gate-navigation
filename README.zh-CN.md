@@ -24,12 +24,13 @@
 | 检测率 | 测试门视频 142/180 = 78.9% |
 | 端到端 SITL | 11 状态全路径到 `FINISH`，冷启动 **5/5** 成功 |
 | 真实感知进闭环 | 视频源 → PID → 速度指令 → 飞控，27.4 s 走完全程 |
-| 核心算法覆盖率 | 75% |
+| 行覆盖率 | 78%² |
 | 代码质量 | 0 个 ruff 违规 |
 | CI | 3 个 Python 版本 + lint + 覆盖率 |
 | 语言 | ~3,700 行 Python + ~665 行 C++ |
 
-¹ 开发机 x86-64 实测，树莓派 5 数值待补；详见[**测量结果**](docs/results.md)。
+¹ 开发机 x86-64 实测，树莓派 5 数值待补。
+² `python -m pytest tests/ --cov=. --cov-report=term` → `TOTAL ... 78%`（`coverage.xml` 中 line-rate 0.7793）；Python 3.10 实测。详见[**测量结果**](docs/results.md)。
 
 📚 **深入阅读**：[**测量结果**](docs/results.md) · [系统架构](docs/architecture.md) · [设计决策 ADR](docs/design-decisions.md) · [贡献指南](docs/contributing.md)
 
@@ -45,7 +46,7 @@
 
 ![演示：环检测 + PnP 位姿 + 四状态导航 + 速度指令](docs/demo.gif)
 
-*演示动图由真实算法管线逐帧生成（`scripts/make_demo.py`）：绿色椭圆为检测结果，底部为实时速度指令与估计距离。为在短片内走完四状态，演示时放宽了穿越距离阈值；生产参数见 `config/gate_config.yaml`。*
+*这段动图演示的是**早期栈（参考实现）**，不是主栈：绿色椭圆为检测结果，底部为实时速度指令与估计距离，四状态来自基于 PnP 的状态机（`scripts/make_demo.py` → `control/state_machine.py` + `perception/pose_estimator.py`）。主栈采用 IBVS + 11 状态任务机。为在短片内走完四状态，演示时放宽了穿越距离阈值；生产参数见 `config/gate_config.yaml`。*
 
 ---
 
@@ -157,7 +158,7 @@ python scripts/run_navigation.py --source camera --link serial --camera-index 0
 
 1. **拆桨地面测试**：用 `MAV_CMD_DO_MOTOR_TEST` 逐电机验证转向（尤其 2/4 号的 `SERVO*_REVERSED`）。
 2. **遥控器接管**：UART1 上的 CRSF/SBUS 接收机必须能随时切回手动。
-3. **失效保护**：`FS_GCS_ENABL=1`、低电量返航/降落。
+3. **失效保护**：`FS_GCS_ENABLE=1`（Copter 4.6 参数名，不是旧文档里的 `FS_GCS_ENABL`）、低电量返航/降落。
 4. **不自动解锁**：早期脚本不自动 ARM；主栈由 `SafetyConfig` 守门（默认禁止真实 arm/takeoff）。
 5. **先在空旷场地悬停**，确认前进指令真的往前飞，再靠近环。
 
@@ -183,11 +184,17 @@ python scripts/run_navigation.py --source camera --link serial --camera-index 0
 
 ## 已知限制
 
-- 单目 PnP 在环严重倾斜时可能退化，用法向先验消解二义性；
-- 颜色检测对光照敏感，6 个 HSV 预设可缓解，强光下建议偏振片或 ArUco；
-- 主栈目前搜索并穿越单个环，多环靠状态机重置；
-- 深度流已采集但未融合进引导环（后续用 ToF 测距判定穿环）；
-- 主栈目前面向 SITL 与 Mock，Pi 5 ↔ 真机联调进行中。
+以下按**主栈**陈述；哪些结论已实测见上面的「验证状态」：
+
+- **真机没有经过验证的横向定位基准。** 机体坐标系速度指令需要横向位置/速度估计。SITL 有仿真 GPS；组装好的整机既无 GPS 也无光流，真机横向控制尚未闭合。见[架构 §9](docs/architecture.md)。
+- **入库的收尾行为早于加固。** 已入库的 SITL 日志跑在阶段超时、触地上锁、断链中止这些改动之前。这几条路径有单元测试覆盖，但还没有对 SITL 重跑。见[待办 01](docs/work-queue/01-rerun-sitl-after-hardening.md)。
+- **视觉反馈还没有经过随飞机运动的相机检验。** 两种 SITL 相机源（`mock`、预录 `video`）都不随飞机位姿改变画面，"视觉伺服闭环有效"目前不是已测结论。像素误差到速度的轴映射疑点在查。见[待办 03](docs/work-queue/03-camera-that-sees-the-simulation.md)。
+- **单环。** `ALIGN_RING → PASS_RING` 只处理一个环；连续多环需重置状态机。
+- **颜色检测对光照敏感。** 6 个 HSV 预设可缓解，强光下仍可能需要偏振片或 ArUco/AprilTag。
+- **深度未融合。** 早期栈采集过 Orbbec RGB-D 数据；主栈没有把深度送进引导环。
+- **树莓派 5 数值待补。** 延迟数字在开发机 x86-64 上测得，不是目标平台。
+
+后续工作按仓库里的顺序：在加固后的代码上重跑 SITL（01）→ 测无 GPS 行为（02）→ 用随位姿渲染的相机闭合视觉反馈并解决轴映射（03）→ 再谈深度融合 / 视觉标记鲁棒性。见[待办工作项](docs/work-queue/README.md)。
 
 ## 许可证
 

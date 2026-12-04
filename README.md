@@ -26,12 +26,13 @@ A complete **cyber-physical system** — not a scripted demo — spanning four E
 | Detection rate | 142/180 = 78.9% on the test gate video |
 | End-to-end SITL | full 11-state path to `FINISH`, **5/5** cold-start trials |
 | Real perception in the loop | video → PID → velocity → flight controller, 27.4 s full run |
-| Core algorithm coverage | 75% |
+| Line coverage | 78%² |
 | Code quality | zero `ruff` violations |
 | CI | 3 Python versions (3.10/3.11/3.12) + lint + coverage |
 | Languages | ~3,700 lines Python + ~665 lines C++ |
 
-¹ measured on an x86-64 dev machine; Raspberry Pi 5 figures pending. See [**Measured results**](docs/results.md).
+¹ measured on an x86-64 dev machine; Raspberry Pi 5 figures pending.
+² `python -m pytest tests/ --cov=. --cov-report=term` → `TOTAL ... 78%` (line-rate 0.7793 in `coverage.xml`); measured on Python 3.10. See [**Measured results**](docs/results.md).
 
 📚 **Deeper reading:** [**Measured results**](docs/results.md) · [System architecture](docs/architecture.md) · [Design decisions (ADR)](docs/design-decisions.md) · [Contributing](docs/contributing.md)
 
@@ -47,7 +48,7 @@ A complete **cyber-physical system** — not a scripted demo — spanning four E
 
 ![Demo: ring detection + PnP pose + four-state navigation + velocity commands](docs/demo.gif)
 
-*The demo GIF is generated frame-by-frame by the real algorithm pipeline (`scripts/make_demo.py`): the green ellipse is the detection output; the bottom bar shows live velocity commands and estimated distance. The traverse distance threshold is relaxed in the demo so all four states appear in a short clip; see `config/gate_config.yaml` for production values.*
+*This GIF demonstrates the **early (reference) stack**, not the main stack: the green ellipse is the detection output, the bottom bar shows live velocity commands and estimated distance, and the four states come from the PnP-based state machine (`scripts/make_demo.py` → `control/state_machine.py` + `perception/pose_estimator.py`). The main stack uses IBVS with an 11-state mission instead. The traverse distance threshold is relaxed in the demo so all four states appear in a short clip; see `config/gate_config.yaml` for production values.*
 
 ---
 
@@ -218,7 +219,7 @@ The receiver remains on UART1 (`RX1`) and does not conflict with Telem2.
 
 1. **Propellers-off ground test:** use Mission Planner's `MAV_CMD_DO_MOTOR_TEST` to verify each motor's direction, including the `SERVO*_REVERSED` correction on motors 2 and 4.
 2. **RC override:** the receiver (CRSF/SBUS over UART1) must be able to switch back to manual mode at any time.
-3. **Failsafe:** configure `FS_GCS_ENABL=1`, low-battery return/land.
+3. **Failsafe:** configure `FS_GCS_ENABLE=1` (the Copter 4.6 parameter name, not the legacy `FS_GCS_ENABL`), low-battery return/land.
 4. **No automatic arming in the early-stack script:** arming is performed manually from the ground station or RC transmitter. The main stack gates real arming/takeoff behind `SafetyConfig` (`allow_real_arm`, `allow_real_takeoff`).
 5. **Hover test in an open area first:** confirm that a forward velocity command actually produces forward flight before approaching a gate.
 
@@ -262,13 +263,17 @@ All parameters are externalized:
 
 ## Known limitations
 
-- Monocular PnP can degrade when the ring is heavily tilted; a plane-normal prior is used to disambiguate.
-- Color detection is lighting-sensitive; the six HSV presets help, but strong outdoor sunlight may still require a polarizer or ArUco markers.
-- The main stack searches and traverses a single ring; continuous multi-gate navigation is achieved by resetting the state machine.
-- Depth data is captured but not yet fused into the guidance loop (future work: ToF-based traversal detection).
-- The main stack currently targets SITL and mock hardware; real Pi 5 ↔ flight-controller integration is in progress.
+Stated against the **main stack** (see [Validation status](#validation-status) for what is actually measured):
 
-Possible next steps: fuse depth for distance-based gate-crossing detection, Kalman-filter the pose estimate, add ArUco/AprilTag robustness.
+- **No validated lateral pose source on real hardware.** Body-frame velocity commands need a lateral position/velocity estimate. SITL has simulated GPS; the assembled vehicle has neither GPS nor optical flow, so real-world cross-track control is not a closed loop yet. See [architecture §9](docs/architecture.md).
+- **The recorded end-of-flight paths are pre-hardening.** Committed SITL logs predate stage timeouts, disarm-on-touchdown and link-loss abort; those paths have unit-test coverage but no SITL re-flight yet. See [work queue 01](docs/work-queue/01-rerun-sitl-after-hardening.md).
+- **Vision feedback has not been closed through a position-aware camera.** Both SITL camera sources (`mock`, pre-recorded `video`) render frames independently of aircraft motion, so "视觉伺服闭环有效" is not yet a measured conclusion. A pixel-error-to-velocity axis-mapping concern is under investigation. See [work queue 03](docs/work-queue/03-camera-that-sees-the-simulation.md).
+- **Single gate.** `ALIGN_RING → PASS_RING` handles one ring; continuous multi-gate runs require resetting the state machine.
+- **Color detection is lighting-sensitive.** The six HSV presets help, but strong outdoor sunlight may still require a polarizer or ArUco/AprilTag markers.
+- **Depth is not fused.** The early stack captured Orbbec RGB-D data; the main stack does not feed depth into the guidance loop.
+- **Raspberry Pi 5 figures are pending.** Latency numbers were measured on an x86-64 dev machine, not on the target platform.
+
+Possible next steps, in the order the repository treats them as open work: re-fly SITL on the hardened code (01), measure GPS-denied behaviour (02), close vision feedback with a pose-aware camera and resolve the axis mapping (03), then fuse depth / add fiducial robustness. See [work queue](docs/work-queue/README.md).
 
 ---
 

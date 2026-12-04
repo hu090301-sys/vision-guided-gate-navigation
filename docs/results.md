@@ -105,6 +105,15 @@ PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest tests/ -q
 **156 个用例**：无摄像头环境下 156 passed；本机存在真实 `/dev/video*` 时
 3 个「无硬件」用例按前提跳过（153 passed + 3 skipped）。CI 覆盖 3 个 Python 版本 + ruff + 覆盖率。
 
+覆盖率按 CI 同款命令测（Python 3.10，x86-64 开发机）：
+
+```bash
+python -m pytest tests/ --cov=. --cov-report=term --cov-report=xml
+```
+
+`TOTAL 1187 行 / 262 未覆盖 → 78%`（`coverage.xml` 的 `line-rate` = 0.7793）。
+分母含早期栈与硬件粘合层等未做单元覆盖的模块，不是只算主栈的覆盖率。
+
 ## 5. 测量抓到的真缺陷：测试素材与检测器颜色脱节
 
 加了感知测量之后第一条跑出来的数就是 **0%**：
