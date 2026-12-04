@@ -203,15 +203,22 @@ GateDetector（橙色单段 HSV + 椭圆拟合）→ PoseEstimator（cv2.solvePn
 
 | 来源 | 状态 | 说明 |
 | :--- | :--- | :--- |
-| GPS | **禁用** | 架构目标是室内/无 GPS；`gate_sitl.parm` 里 `GPS_TYPE,0` |
+| GPS（真机） | ❌ 无硬件 | 整机没有 GPS；`GPS1_TYPE = 1` 只是固件默认的自动探测值，见 [`docs/hardware/README.md`](hardware/README.md) |
+| GPS（SITL 默认条件） | ✅ 仿真 GPS | `gate_sitl.parm` 里原来的 `GPS_TYPE,0` 在 4.6 固件下**不生效**（正确名字是 `GPS1_TYPE`），仿真一直带着 GPS 在飞；现已改成注释说明实情 |
+| GPS（SITL 无 GPS 实验） | ❌ 禁用 | `gate_sitl_nogps.parm` 的 `GPS1_TYPE,0`，只做实验用；实测行为见 [`docs/results.md` §7](results.md) |
 | 气压计 | ✅ | 只给高度，横向无约束 |
 | 光流 / 超声 | ❌ 无硬件 | 低空室内横向保持的常规方案 |
 | 视觉里程计 | ❌ 未实现 | 相机在手，是自然的下一步 |
-| 仿真 GPS | ✅（仅 SITL） | SITL 端到端验证用的是它 |
 
 **后果**：`SET_POSITION_TARGET_LOCAL_NED` 的速度设定点在真机无 GPS 时缺少横向参照，
 实际只会得到姿态倾角指令，**不是**可验证的轨迹控制。SITL 端到端运行因为有仿真 GPS，
 **不能**外推到无 GPS 定点性能（见 `docs/sitl/README.md` 范围界定）。
+
+**仿真里实测到的更早一步**：把 GPS 关掉（`GPS1_TYPE,0`，其余条件不变）之后，飞控在预检
+阶段就拒绝解锁——`STATUSTEXT` 一直是 `Arm: AHRS: waiting for home`，任务机在 `ARM` 阶段
+60 s 超时后中止，飞机从未离地（[`docs/results.md` §7](results.md)）。也就是说，在当前
+EKF 源配置下，"横向参照缺失"不是飞起来之后漂移，而是**任务根本起不来**。
+这是仿真结论，不等于真机结论。
 
 **可选出路**（按工程代价排序）：
 

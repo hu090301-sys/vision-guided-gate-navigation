@@ -1,0 +1,8 @@
+# 无 GPS 条件（work-queue 02 的实验参数，不要并入默认条件）
+#
+# 加载时必须放在最后，让它覆盖前面的文件：
+#   --defaults=Tools/autotest/default_params/copter.parm,<本仓库>/simulation/gazebo_world/gate_sitl.parm,<本仓库>/simulation/gazebo_world/gate_sitl_nogps.parm
+#
+# 只放本实验需要的最小覆盖项：其余条件（EKF 源、失效保护、速度限幅）
+# 与默认仿真保持一致，这样测到的差异只来自"有没有 GPS"这一个变量。
+GPS1_TYPE,0                  # 禁用 GPS（4.6 固件的正确参数名；旧的 GPS_TYPE 不生效）

@@ -33,10 +33,11 @@ The dashed edge is the open item: both SITL camera sources render frames indepen
 
 | Metric | Value |
 | :--- | :--- |
-| Test suite | 158 unit tests, all passing |
+| Test suite | 164 unit tests, all passing |
 | Perception latency | 1.2 ms/frame (synthetic) · 1.9 ms/frame (test gate image), 640×480¹ |
 | Detection rate | 142/180 = 78.9% on the test gate video |
 | End-to-end SITL | full 11-state path to `FINISH`, **5/5** cold-start trials |
+| GPS-denied SITL (measured) | pre-arm check refuses arming (`Arm: AHRS: waiting for home`); mission aborts at `ARM`³ |
 | Real perception in the loop | video → PID → velocity → flight controller, ~42 s full run |
 | Line coverage | 77%² |
 | Code quality | zero `ruff` violations |
@@ -45,6 +46,7 @@ The dashed edge is the open item: both SITL camera sources render frames indepen
 
 ¹ measured on an x86-64 dev machine; Raspberry Pi 5 figures pending.
 ² `python -m pytest tests/ --cov=. --cov-report=term` → `TOTAL ... 77%` (line-rate 0.772 in `coverage.xml`); measured on Python 3.10. See [**Measured results**](docs/results.md).
+³ simulation only, with `GPS1_TYPE=0` and everything else unchanged; 3/3 cold-start runs identical. This is **not** a statement about the physical vehicle. See [`docs/results.md` §7](docs/results.md).
 
 📚 **Deeper reading:** [**Measured results**](docs/results.md) · [System architecture](docs/architecture.md) · [Design decisions (ADR)](docs/design-decisions.md) · [Contributing](docs/contributing.md)
 
@@ -54,8 +56,9 @@ The dashed edge is the open item: both SITL camera sources render frames indepen
 - **SITL link:** the ArduPilot SITL environment and its MAVLink link were verified with take-off/land and square-flight scripts (Jan 2026).
 - **Autonomous mission logic:** the 11-state mission, the PID visual servoing and the safety gates are verified by unit tests against a mock vehicle **and** by an end-to-end `main.py --sitl` run against a live ArduPilot SITL instance (2026-12-04), which reached `FINISH` along the full state path — **5/5** cold-start trials succeeded. The flight controller now performs the descent and disarms itself on landing (no explicit disarm command is sent). Telemetry is in [`docs/sitl/`](docs/sitl/README.md).
 - **Real perception in the loop:** `main.py --sitl` no longer hardcodes `MockCamera`; setting `vision.camera.mode: video` (or `usb`/`csi`/`orbbec`) puts real images in the loop. The full chain image → PID → velocity setpoints → flight controller has been flown on test-gate footage (~42 s). See [`docs/results.md`](docs/results.md).
-- **Scope:** normal physical flight does not by itself demonstrate physical autonomous gate traversal; no such result is claimed here. SITL runs use a simulated flight controller and simulated GPS. The "real perception" tier uses **synthetic test footage**, not real camera captures. Measurements were taken on an x86-64 dev machine; Raspberry Pi 5 figures are pending, and nothing here extrapolates to GPS-denied station keeping.
-- **Tests:** 158 unit tests, all passing on a hardware-less machine (`python -m pytest tests/ -q` → `158 passed`; on a host with a real `/dev/video*` the three no-hardware camera cases skip). CI covers 3 Python versions + lint + coverage.
+- **GPS-denied behaviour (simulation):** the SITL parameter file was corrected to the Copter 4.6 names (`FS_GCS_ENABLE`, `GPS1_TYPE`) after a read-back showed two lines were being silently dropped. With `GPS1_TYPE=0` and everything else unchanged, the flight controller refuses to arm (`Arm: AHRS: waiting for home`) and the mission aborts at `ARM` — 3/3 runs identical, aircraft never leaves the ground. A control experiment also showed that `FS_GCS_ENABLE=1` only arms its protection after the controller has seen a ground-station heartbeat, which this project's onboard controller never sends. See [`docs/results.md` §7–§8](docs/results.md).
+- **Scope:** normal physical flight does not by itself demonstrate physical autonomous gate traversal; no such result is claimed here. SITL runs use a simulated flight controller and simulated GPS; the GPS-denied result above is a simulation measurement, not a statement about the physical vehicle. The "real perception" tier uses **synthetic test footage**, not real camera captures. Measurements were taken on an x86-64 dev machine; Raspberry Pi 5 figures are pending.
+- **Tests:** 164 unit tests, all passing on a hardware-less machine (`python -m pytest tests/ -q` → `164 passed`; on a host with a real `/dev/video*` the three no-hardware camera cases skip). CI covers 3 Python versions + lint + coverage.
 
 ![Demo: ring detection + PnP pose + four-state navigation + velocity commands](docs/demo.gif)
 
@@ -69,7 +72,7 @@ This repository contains **two generations** of the project. Both are kept to sh
 
 | Generation | Entry point | Scale | Role |
 | :--- | :--- | :--- | :--- |
-| **Main stack (primary entry point)** | `main.py` + `src/` + `vision/` + `mission/` | ~1,700 lines, 158 tests | Full 5-layer stack: PID visual servoing, dual-window red-ring HSV, 11-state SITL mission, safety gates, camera HAL. |
+| **Main stack (primary entry point)** | `main.py` + `src/` + `vision/` + `mission/` | ~1,700 lines, 164 tests | Full 5-layer stack: PID visual servoing, dual-window red-ring HSV, 11-state SITL mission, safety gates, camera HAL. |
 | Early stack (reference) | `scripts/run_navigation.py` + `perception/` + `control/` + `communication/` | ~1,400 lines; tests live in the main suite | Simpler PnP-based stack; kept because it documents the camera-to-body frame-convention fix and the MAVLink failsafe design. Not the main entry point. |
 | Legacy C++ detector | `legacy/orbbec_circle_detection/` | 665 lines, 4 modules + CMake | Feb 2026 Orbbec-camera circle detector (`cv::HoughCircles`), preserved as historical code. |
 
@@ -93,7 +96,7 @@ The two stacks use separate configuration files — `config.yaml` for the main s
 | | `hsv_calibrator.py` | 10 trackbars + 6 presets + JSON profile manager |
 | `mission/` | `state_machine.py` | 10-state mission + `DemoSimulation` (Gaussian-random-walk wind model) |
 | | `sitl_mission.py` | 11-state full SITL autonomous-flight state machine |
-| `tests/` | 10 files | 158 unit tests |
+| `tests/` | 11 files | 164 unit tests |
 
 ---
 
@@ -144,7 +147,7 @@ Moving to H743 enabled the GUIDED-mode MAVLink visual-servoing loop. **Lesson:**
 | 2026.01.19 | Python control scripts: `takeoff_land.py`, `fly_square.py` (validated NED position control) |
 | 2026.01.21–23 | ROS2 compatibility troubleshooting; switched to Orbbec SDK direct capture |
 | 2026.02.03 | Reinstalled SDK1 (Astra Mini Pro does not support SDK2); `pyorbbecsdk` import verified |
-| 2026.11–12 | Consolidated the navigation stack (PID visual servoing, 11-state mission, safety gates; 158 unit tests), English README, published on GitHub |
+| 2026.11–12 | Consolidated the navigation stack (PID visual servoing, 11-state mission, safety gates; 164 unit tests), English README, published on GitHub |
 
 ---
 
@@ -173,13 +176,13 @@ python scripts/run_navigation.py --source video --video data/test_gate.mp4 --no-
 
 Detection boxes, current state, and velocity commands are displayed on screen; `[DRY-RUN]` logs print controller output.
 
-### 3. Unit tests (158 tests)
+### 3. Unit tests (164 tests)
 
 ```bash
 python -m pytest tests/ -q
 ```
 
-Covers: ring detection, false-positive suppression, frame-rescale coordinate recovery, PnP validity, velocity saturation, four-state transitions, PID anti-windup, deadzone derivative-kick fix, blind-pass forward feed, blind-search altitude hold, safety gates, six HSV presets, Gaussian wind walk, and the full 11-state mission (against a mock vehicle). The failure paths are tested too: stage timeouts, link loss mid-flight, disarm on touchdown, stale-command ACKs, telemetry-thread failure, and the blind-pass policy switch between simulation and real hardware. The numbers quoted from `docs/sitl/` are pinned to the committed logs, so they cannot drift from the evidence.
+Covers: ring detection, false-positive suppression, frame-rescale coordinate recovery, PnP validity, velocity saturation, four-state transitions, PID anti-windup, deadzone derivative-kick fix, blind-pass forward feed, blind-search altitude hold, safety gates, six HSV presets, Gaussian wind walk, and the full 11-state mission (against a mock vehicle). The failure paths are tested too: stage timeouts, link loss mid-flight, disarm on touchdown, stale-command ACKs, telemetry-thread failure, and the blind-pass policy switch between simulation and real hardware. The numbers quoted from `docs/sitl/` — including the GPS-denied observation table — are pinned to the committed logs, so they cannot drift from the evidence.
 
 > Note: in the synthetic video, even at maximum apparent size the PnP result bottoms out near 1.2 m (the gate is 0.5 m in radius), so replay reaches ALIGN but cannot trigger TRAVERSE (<0.35 m). This is geometrically consistent, not a bug; TRAVERSE is covered by unit tests and triggers naturally on real hardware.
 
@@ -230,7 +233,7 @@ The receiver remains on UART1 (`RX1`) and does not conflict with Telem2.
 
 1. **Propellers-off ground test:** use Mission Planner's `MAV_CMD_DO_MOTOR_TEST` to verify each motor's direction, including the `SERVO*_REVERSED` correction on motors 2 and 4.
 2. **RC override:** the receiver (CRSF/SBUS over UART1) must be able to switch back to manual mode at any time.
-3. **Failsafe:** configure `FS_GCS_ENABLE=1` (the Copter 4.6 parameter name, not the legacy `FS_GCS_ENABL`), low-battery return/land.
+3. **Failsafe:** configure `FS_GCS_ENABLE=1` (the Copter 4.6 parameter name, not the legacy `FS_GCS_ENABL`), low-battery return/land. Note that the GCS failsafe is only checked once the flight controller has seen a heartbeat from `SYSID_MYGCS`; this project's onboard controller does not send one, so the parameter alone does not arm the protection — see [`docs/results.md` §8](docs/results.md) and [work queue 05](docs/work-queue/05-gcs-heartbeat-failsafe.md).
 4. **No automatic arming in the early-stack script:** arming is performed manually from the ground station or RC transmitter. The main stack gates real arming/takeoff behind `SafetyConfig` (`allow_real_arm`, `allow_real_takeoff`).
 5. **Hover test in an open area first:** confirm that a forward velocity command actually produces forward flight before approaching a gate.
 
@@ -276,14 +279,14 @@ All parameters are externalized:
 
 Stated against the **main stack** (see [Validation status](#validation-status) for what is actually measured):
 
-- **No validated lateral pose source on real hardware.** Body-frame velocity commands need a lateral position/velocity estimate. SITL has simulated GPS; the assembled vehicle has neither GPS nor optical flow, so real-world cross-track control is not a closed loop yet. See [architecture §9](docs/architecture.md).
+- **No validated lateral pose source on real hardware.** Body-frame velocity commands need a lateral position/velocity estimate. SITL has simulated GPS; the assembled vehicle has neither GPS nor optical flow, so real-world cross-track control is not a closed loop yet. In simulation, disabling GPS (`GPS1_TYPE=0`) stops the mission even earlier — the flight controller refuses to arm — which is measured, not inferred; whether the physical vehicle behaves the same is **not** known. See [architecture §9](docs/architecture.md) and [`docs/results.md` §7](docs/results.md).
 - **Vision feedback has not been closed through a position-aware camera.** Both SITL camera sources (`mock`, pre-recorded `video`) render frames independently of aircraft motion, so "视觉伺服闭环有效" is not yet a measured conclusion. A pixel-error-to-velocity axis-mapping concern is under investigation. See [work queue 03](docs/work-queue/03-camera-that-sees-the-simulation.md).
 - **Single gate.** `ALIGN_RING → PASS_RING` handles one ring; continuous multi-gate runs require resetting the state machine.
 - **Color detection is lighting-sensitive.** The six HSV presets help, but strong outdoor sunlight may still require a polarizer or ArUco/AprilTag markers.
 - **Depth is not fused.** The early stack captured Orbbec RGB-D data; the main stack does not feed depth into the guidance loop.
 - **Raspberry Pi 5 figures are pending.** Latency numbers were measured on an x86-64 dev machine, not on the target platform.
 
-Possible next steps, in the order the repository treats them as open work: re-fly SITL on the hardened code (01), measure GPS-denied behaviour (02), close vision feedback with a pose-aware camera and resolve the axis mapping (03), then fuse depth / add fiducial robustness. See [work queue](docs/work-queue/README.md).
+Possible next steps, in the order the repository treats them as open work: close vision feedback with a pose-aware camera and resolve the axis mapping (03), run the final consistency check (04), decide whether the onboard controller should send heartbeats so the GCS failsafe actually arms (05), then fuse depth / add fiducial robustness. Work queue 01 (re-fly on hardened code) and 02 (GPS-denied behaviour) are done. See [work queue](docs/work-queue/README.md).
 
 ---
 

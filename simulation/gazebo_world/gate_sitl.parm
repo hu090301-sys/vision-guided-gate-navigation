@@ -1,9 +1,24 @@
 # ArduPilot SITL 参数覆盖：为视觉导航准备
-# 通过 sim_vehicle.py --add-param-file 加载
+#
+# 加载方式（两种等价）：
+#   1. 直接起 SITL：
+#      arducopter --defaults=Tools/autotest/default_params/copter.parm,<本仓库>/simulation/gazebo_world/gate_sitl.parm
+#   2. sim_vehicle.py --add-param-file <本文件>
+#
+# 这个文件建立的仿真条件（与真机的差别见 docs/architecture.md §9）：
+#   - 有仿真 GPS：GPS1_TYPE 保持默认 1（自动检测），SITL 自带 GPS 模型。
+#     真机没有 GPS；仿真里的"无 GPS"条件由 gate_sitl_nogps.parm 单独提供，
+#     实测行为见 docs/results.md §7。
+#   - 关闭 GPS 对高度估计的辅助，高度以气压计为主（AHRS_GPS_GAIN=0）。
+#   - GUIDED 速度限幅按机载 config 的 max_speed_xy=2.0 m/s 收敛。
+#   - 打开地面站失联保护（FS_GCS_ENABLE=1 → 动作 RTL，超时 FS_GCS_TIMEOUT=5 s）。
+#     该保护只在飞控见过 SYSID_MYGCS（默认 255）的心跳之后才会生效；
+#     本项目的机载控制器目前不发 HEARTBEAT，因此它在当前运行里是"已配置但不触发"，
+#     实测见 docs/results.md §7。
+#   - 低电量动作 BATT_FS_LOW_ACT=2。
 
 # 定高模式相关（气压计）
 AHRS_GPS_GAIN,0              # 仿真中禁用 GPS 辅助，突出气压计定高
-GPS_TYPE,0                   # 无 GPS
 
 # GUIDED 模式速度控制限幅
 WPNAV_SPEED,200              # cm/s，对应 config 中 max_speed_xy=2.0 m/s
@@ -17,5 +32,5 @@ WPNAV_ACCEL,100              # cm/s²
 # SERVO4_REVERSED,1
 
 # 失效保护
-FS_GCS_ENABL,1               # 地面站失联保护
+FS_GCS_ENABLE,1              # 地面站失联保护（动作 RTL；触发前提见文件头说明）
 BATT_FS_LOW_ACT,2            # 低电量返航/降落

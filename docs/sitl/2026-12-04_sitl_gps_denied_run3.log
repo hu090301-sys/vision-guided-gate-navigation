@@ -1,0 +1,10 @@
+2026-12-04 17:33:21,187 [INFO] drone: SITL 模式：11 状态完整自主飞行
+2026-12-04 17:33:21,187 [INFO] drone: [CONNECT] -> CONNECT
+2026-12-04 17:33:21,260 [INFO] mavlink-sitl: telemetry log: docs/sitl/sitl.tlog
+2026-12-04 17:33:21,699 [INFO] mavlink-sitl: SITL connected: udp:127.0.0.1:14550
+2026-12-04 17:33:21,700 [INFO] drone: [SET_GUIDED] -> SET_GUIDED
+2026-12-04 17:33:21,808 [INFO] drone: [ARM] -> ARM
+2026-12-04 17:34:21,911 [INFO] drone: [ARM] arm timeout: 60s -> ABORT
+2026-12-04 17:34:21,911 [INFO] drone: [ABORT] -> ABORT
+2026-12-04 17:34:21,912 [INFO] drone: SITL 结束: state=ABORT steps=522
+2026-12-04 17:34:21,912 [ERROR] drone: SITL 任务中止: arm timeout: 60s

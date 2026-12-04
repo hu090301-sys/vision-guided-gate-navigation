@@ -12,6 +12,16 @@ run_sitl_trials.py —— 端到端任务的重复试验，产出成功率
 
 每次试验都是**冷启动**：新 SITL 进程 + 清 eeprom，因此包含
 "陀螺稳定期解锁被拒 → 重试通过" 这一段真实行为，不是热启动的假高成功率。
+
+无 GPS 条件只是在 `--defaults` 末尾再挂一个参数文件（覆盖前面的同名参数）：
+
+    python scripts/run_sitl_trials.py --trials 5 \
+        --sitl-bin ~/ardupilot/build/sitl/bin/arducopter \
+        --defaults ~/ardupilot/Tools/autotest/default_params/copter.parm,simulation/gazebo_world/gate_sitl.parm,simulation/gazebo_world/gate_sitl_nogps.parm \
+        --out /tmp/trials_nogps.json
+
+实测该条件下解锁会被预检拒绝、任务在 `ARM` 阶段中止（见 `docs/results.md` §7），
+所以它不是"另一种成功率"，而是用来测行为边界的。
 """
 
 from __future__ import annotations
