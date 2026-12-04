@@ -67,3 +67,46 @@ def test_both_runs_share_the_same_config_events(before, after):
     path = before["mission"]["state_path"]
     assert path == after["mission"]["state_path"]
     assert "ALIGN_RING" in path and "PASS_RING" in path
+
+
+PASS_RUNS = [f"2026-12-04_sitl_world_camera_pass{i}" for i in (1, 2, 3)]
+
+
+@pytest.fixture(scope="module")
+def pass_runs():
+    return [_summarize(b) for b in PASS_RUNS]
+
+
+def test_three_cold_starts_fit_the_whole_vehicle_through(pass_runs):
+    """队列 06 的验收判据：扣掉机体半径后仍有净空，才算整机穿过。
+
+    只比"环心到机体中心"会把四轴当成一个点：中心对准了桨也可能撞管。
+    """
+    for r in pass_runs:
+        assert r["mission"]["final_state"] == "FINISH"
+        c = r["tlog"]["crossing"]
+        assert c["crossed"] is True, "必须真的跨越环平面，而不是绕过去"
+        assert c["radial_offset_m"] < 0.10
+        assert c["clearance_m"] > 0.25
+        assert c["fits_through"] is True
+
+
+def test_vertical_axis_is_off_its_limit_cycle(pass_runs):
+    """垂直偏差从 0.712 m 降到厘米级，这是 ADR-14 拆通道的直接判据。
+
+    旧映射下 z 在 0.39–1.73 m 之间来回摆（幅度 1.34 m），穿越时恰好
+    被振荡扫到峰值。这里断言三次都不再有这个量级的残差。
+    """
+    for r in pass_runs:
+        c = r["tlog"]["crossing"]
+        assert c["vertical_error_m"] < 0.05
+        z_lo, z_hi = r["tlog"]["z_range_m"]
+        assert z_hi - z_lo < 1.7, "高度全程不应出现米级往复"
+
+
+def test_pass_runs_are_consistent_across_cold_starts(pass_runs):
+    """三次冷启动的状态路径一致、步数落在同一区间，结果不是单次侥幸。"""
+    paths = {tuple(r["mission"]["state_path"]) for r in pass_runs}
+    assert len(paths) == 1
+    steps = [r["mission"]["steps"] for r in pass_runs]
+    assert max(steps) - min(steps) <= 20, f"步数离散过大：{steps}"

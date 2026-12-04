@@ -106,8 +106,8 @@ python scripts/run_sitl_trials.py --trials 5 \
 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest tests/ -q
 ```
 
-**195 个用例**：无摄像头环境下 195 passed；本机存在真实 `/dev/video*` 时
-3 个「无硬件」用例按前提跳过（192 passed + 3 skipped）。CI 覆盖 3 个 Python 版本 + ruff + 覆盖率。
+**200 个用例**：无摄像头环境下 200 passed；本机存在真实 `/dev/video*` 时
+3 个「无硬件」用例按前提跳过（197 passed + 3 skipped）。CI 覆盖 3 个 Python 版本 + ruff + 覆盖率。
 
 覆盖率按 CI 同款命令测（Python 3.10，x86-64 开发机）：
 
@@ -115,7 +115,7 @@ PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest tests/ -q
 python -m pytest tests/ --cov=. --cov-report=term --cov-report=xml
 ```
 
-`TOTAL 1272 行 / 274 未覆盖 → 78%`（`coverage.xml` 的 `line-rate` = 0.7846）。
+`TOTAL 1281 行 / 274 未覆盖 → 79%`（`coverage.xml` 的 `line-rate` = 0.7861）。
 分母含早期栈与硬件粘合层等未做单元覆盖的模块，不是只算主栈的覆盖率。
 
 ## 5. 测量抓到的真缺陷：测试素材与检测器颜色脱节
@@ -327,10 +327,52 @@ python scripts/analyze_gps_denied.py docs/sitl/2026-12-04_sitl_gps_denied.tlog \
 `ex` 驱动；并把 world 配置的对准前馈设为 0（先悬停对准、再在 `PASS_RING` 前飞穿环）。
 横向偏差从 1.866 m 降到 0.252 m，证实符号修正起作用。
 
-**没有解决的部分（照实写）**：纵向偏差从 0.545 m 增到 0.712 m，飞机距环心 0.756 m，
-仍大于 0.5 m 环半径——**没有真正穿过环**。这不是"跑通"：世界系环心、相机安装偏移、
-`PASS_RING` 阶段的前飞轨迹之间还缺一次系统标定。不为了让它穿环去调 PID 增益或检测阈值，
-该项作为开放问题留在 `docs/work-queue/06`。
+**当时没有解决的部分**：纵向偏差从 0.545 m 增到 0.712 m，飞机距环心 0.756 m，
+仍大于 0.5 m 环半径——**没有真正穿过环**。这一项没有靠调 PID 增益或检测阈值去凑，
+而是作为开放问题留在 `docs/work-queue/06`，随后分成两步闭合。
+
+### 9.1 闭合：垂直通道的量纲，与穿环段的视觉窗口
+
+两步改动的根因都不是"参数不对"，而是两处结构缺陷：
+
+1. **垂直通道一 PID 两量纲**。`pid_z` 同时接收搜索阶段的 `alt_error`（米）与对准阶段的
+   `ey`（像素）。`kp=0.5` 对米合理，对像素则是 10 px 死区外任何误差都饱和到
+   `max_vel_z=1.0`（横向同量纲的 `pid_x` 只有 0.008，差 62 倍）。结果是高度在
+   0.39–1.73 m 之间自激振荡，幅度 1.34 m——初始偏差 0.5 m 的 2.7 倍。对准判据被
+   振荡扫过就离开，于是把 1.73 m 的高度带进了穿环段（ADR-14）。
+2. **穿环段提前放弃视觉**。`PASS_RING` 一律按 `ring_visible=False` 盲飞，可环在 3 m 外、
+   半径 0.5 m，前飞全程都在视场内；对准判据留下的 30 px 残差（3 m 处约 0.16 m）
+   会被航向偏差放大成几十厘米（ADR-15）。
+
+| 配置 | 横向偏差 | 纵向偏差 | 距环心 | 单边净空（扣机体 0.15 m） |
+| :--- | :--- | :--- | :--- | :--- |
+| 旧轴映射 | 1.866 m | 0.545 m | 1.944 m | — |
+| 新轴映射（§9 上表） | 0.252 m | 0.712 m | 0.756 m | 无 |
+| + 垂直通道拆量纲（未入库，3 次） | 0.111 / 0.319 / 0.288 | 0.009 / 0.043 / 0.022 | 0.111 / 0.322 / 0.289 | 0.239 / 0.028 / 0.061 |
+| + 穿环段保留视觉（入库，3 次） | 0.053 / 0.043 / 0.001 | 0.009 / 0.007 / 0.013 | **0.054 / 0.044 / 0.013** | **0.296 / 0.306 / 0.337** |
+
+最后一行是队列 06 的验收数据：三次冷启动（`--wipe`，每次新 SITL）全部 `FINISH`，
+步数 458/458/459，状态路径都是完整 11 态。证据
+[`pass1`](sitl/2026-12-04_sitl_world_camera_pass1.tlog) /
+[`pass2`](sitl/2026-12-04_sitl_world_camera_pass2.tlog) /
+[`pass3`](sitl/2026-12-04_sitl_world_camera_pass3.tlog)，汇总
+[`trials_world_camera.json`](sitl/trials_world_camera.json)：
+
+```bash
+python scripts/analyze_world_camera.py docs/sitl/2026-12-04_sitl_world_camera_pass1.tlog \
+    --mission-log docs/sitl/2026-12-04_sitl_world_camera_pass1.log \
+    --ring-xyz 3.0,1.0,-1.0 --ring-radius 0.5 --vehicle-radius 0.15
+```
+
+**判据不再是"环心到机体中心小于环半径"**。四轴有桨盘，中心对准了桨也可能撞管：
+`clearance = ring_radius − radial_offset − vehicle_radius`，只有 ≥0 才算整机通过。
+三次的净空 0.296/0.306/0.337 m，最差一次仍留 0.30 m 单边余量。
+
+**这次仍不是"真实视觉穿环"**：画面是针孔合成的，没有光照、纹理、镜头畸变，
+检测器吃到的是理想化的环轮廓。它证明的是"控制律在闭环里能把残差压到厘米级"，
+不是"真实相机在真实场地上能穿环"。真机没有 GPS、没有横向定位基准（`docs/architecture.md` §9），
+这一层验证要等硬件条件具备。另外 `PoseCamera` 假设相机光心与机体原点重合，
+真机的安装高度与前置量未建模——真机穿环前这一项要先做成配置项。
 
 三层相机来源各自验证了什么：
 
@@ -338,9 +380,10 @@ python scripts/analyze_gps_denied.py docs/sitl/2026-12-04_sitl_gps_denied.tlog \
 | :--- | :--- | :--- | :--- |
 | `MockCamera` | 脚本每帧向中心挪 8 px | 检测→PID→指令→飞控的**通路**，无硬件单测 | 闭环符号；收敛是脚本写死的 |
 | `VideoCamera` | 预录合成测试视频 | 真实像素进闭环的通路（§5） | 飞机运动对画面的影响；真实光照 |
-| `PoseCamera`（world） | 飞机位姿经针孔投影 | **闭环符号与收敛**：误差随指令变化、冻结位姿不收敛 | 真实相机/光照/畸变；穿环精度（见上表） |
+| `PoseCamera`（world） | 飞机位姿经针孔投影 | **闭环符号与收敛、穿环精度**：误差随指令变化、冻结位姿不收敛、三次冷启动整机净空 ≥0.29 m | 真实相机/光照/畸变；真机定位基准 |
 
 数字由入库日志绑定：`tests/test_sim_camera.py`（投影解析、方向符号、冻结不收敛）、
-`tests/test_analyze_world_camera.py`（穿越偏差插值）、`tests/test_world_camera_logs.py`
-（本节所有数字钉在两份入库 tlog 上）。MockCamera 5 次冷启动复测仍 5/5（43.07–43.15 s），
+`tests/test_analyze_world_camera.py`（穿越偏差插值、净空判定）、`tests/test_world_camera_logs.py`
+（本节所有数字钉在三份 before/after tlog 与三份 pass tlog 上）、`tests/test_control.py`
+（垂直/横向同量纲、米通道不被牵连）。MockCamera 5 次冷启动复测仍 5/5（43.07–43.15 s），
 轴映射修复没有副作用。

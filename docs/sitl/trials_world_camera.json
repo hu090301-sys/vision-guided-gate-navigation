@@ -1,0 +1,52 @@
+{
+  "config": "config/sitl_world_camera.yaml",
+  "ring_center_xyz": [
+    3.0,
+    1.0,
+    -1.0
+  ],
+  "ring_radius_m": 0.5,
+  "vehicle_radius_m": 0.15,
+  "how": "python scripts/run_sitl_trials.py / analyze_world_camera.py；每次冷启动（--wipe）",
+  "runs": [
+    {
+      "run": 1,
+      "evidence": "docs/sitl/2026-12-04_sitl_world_camera_pass1.tlog",
+      "final_state": "FINISH",
+      "steps": 458,
+      "y_at_plane_m": 0.947,
+      "z_at_plane_m": -0.991,
+      "lateral_error_m": 0.053,
+      "vertical_error_m": 0.009,
+      "radial_offset_m": 0.054,
+      "clearance_m": 0.296,
+      "fits_through": true
+    },
+    {
+      "run": 2,
+      "evidence": "docs/sitl/2026-12-04_sitl_world_camera_pass2.tlog",
+      "final_state": "FINISH",
+      "steps": 458,
+      "y_at_plane_m": 0.957,
+      "z_at_plane_m": -0.993,
+      "lateral_error_m": 0.043,
+      "vertical_error_m": 0.007,
+      "radial_offset_m": 0.044,
+      "clearance_m": 0.306,
+      "fits_through": true
+    },
+    {
+      "run": 3,
+      "evidence": "docs/sitl/2026-12-04_sitl_world_camera_pass3.tlog",
+      "final_state": "FINISH",
+      "steps": 459,
+      "y_at_plane_m": 0.999,
+      "z_at_plane_m": -0.987,
+      "lateral_error_m": 0.001,
+      "vertical_error_m": 0.013,
+      "radial_offset_m": 0.013,
+      "clearance_m": 0.337,
+      "fits_through": true
+    }
+  ]
+}

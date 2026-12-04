@@ -101,6 +101,30 @@ def test_servo_output_saturation():
     assert abs(cmd[0]) <= svc.cfg.max_vel_xy + 1e-6
     assert abs(cmd[1]) <= svc.cfg.max_vel_xy + 1e-6
 
+
+def test_servo_vertical_axis_shares_the_lateral_scale():
+    """垂直与横向同为"像素 → m/s"，同样 100 px 应给出同一量级的速度。
+
+    两条通道共用过一个 PID 时，垂直 kp 是横向的 62 倍，100 px 直接顶到
+    max_vel_z，SITL 里表现为 ±0.7 m 的高度极限环（ADR-14）。
+    """
+    lateral = VisualServoController().compute_velocity(100.0, 0.0, 0.05, phase="align")
+    vertical = VisualServoController().compute_velocity(0.0, 100.0, 0.05, phase="align")
+    assert abs(vertical[2]) == pytest.approx(abs(lateral[1]), rel=0.05)
+    assert abs(vertical[2]) < 1.0 - 1e-3, "100 px 不应直接饱和到 max_vel_z"
+
+
+def test_servo_alt_hold_still_uses_metre_scale():
+    """搜索阶段的 alt_error 单位是米：1 m 误差要给到半速量级。
+
+    这条守住另一个方向——不能为了让像素通道好看，把米通道的增益一起调小，
+    否则搜索/丢目标时的高度保持只剩 8 mm/s。
+    """
+    svc = VisualServoController()
+    cmd = svc.compute_velocity(0, 0, 0.05, alt_error=1.0,
+                               ring_visible=False, phase="search")
+    assert 0.4 < cmd[2] <= svc.cfg.max_vel_z
+
 # ---- pixel_to_angle，参数化补足到 18 ----
 
 @pytest.mark.parametrize("px", [0, 10, 50, 100])

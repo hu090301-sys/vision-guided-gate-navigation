@@ -43,8 +43,14 @@ def parse_mission_log(text: str) -> dict:
 
 
 def summarize_tlog(path: Path, ring_xyz: tuple[float, float, float],
-                   ring_radius: float) -> dict:
-    """从链路日志算：别名序列、位置轨迹、速度指令、穿越环平面的偏差。"""
+                   ring_radius: float, vehicle_radius: float = 0.15) -> dict:
+    """从链路日志算：别名序列、位置轨迹、速度指令、穿越环平面的偏差。
+
+    `vehicle_radius` 是机体半宽：只把"环心到机体中心"的距离跟环半径比，
+    等于默认机体是一个点。真实的四轴有桨盘，中心对准了桨也可能撞管。
+    净空 `clearance = ring_radius - radial - vehicle_radius` 才是
+    "整机从环内通过"的判据；给 0 就退化成点机体的宽松口径。
+    """
     from pymavlink import mavutil
 
     conn = mavutil.mavlogfile(str(path), robust_parsing=True)
@@ -76,14 +82,19 @@ def summarize_tlog(path: Path, ring_xyz: tuple[float, float, float],
             zc = z0 + t * (z1 - z0)
             lateral = abs(yc - ry)   # 横向偏差
             vertical = abs(zc - rz)  # 纵向偏差（NED z 向下为正）
+            radial = math.hypot(lateral, vertical)
+            clearance = ring_radius - radial - vehicle_radius
             crossing = {
                 "crossed": True,
                 "y_at_plane_m": round(yc, 3),
                 "z_at_plane_m": round(zc, 3),
                 "lateral_error_m": round(lateral, 3),
                 "vertical_error_m": round(vertical, 3),
-                "radial_offset_m": round(math.hypot(lateral, vertical), 3),
-                "inside_clearance": math.hypot(lateral, vertical) <= ring_radius,
+                "radial_offset_m": round(radial, 3),
+                "vehicle_radius_m": vehicle_radius,
+                "clearance_m": round(clearance, 3),
+                "inside_clearance": radial <= ring_radius,
+                "fits_through": clearance >= 0.0,
             }
             break
 
@@ -122,8 +133,11 @@ def format_report(tele: dict, mission: dict | None) -> str:
             f"- 穿越时 y = {c['y_at_plane_m']} m，z = {c['z_at_plane_m']} m",
             f"- 横向偏差：{c['lateral_error_m']} m；纵向偏差：{c['vertical_error_m']} m",
             f"- 距环心 {c['radial_offset_m']} m（环半径 {tele['ring_radius_m']} m）",
-            f"- 是否进入环内（仅按环半径判定，未扣机体半径）："
+            f"- 环心到机体中心进入环内（点机体口径）："
             f"**{'是' if c['inside_clearance'] else '否'}**",
+            f"- 扣除机体半径 {c['vehicle_radius_m']} m 后的单边净空："
+            f"{c['clearance_m']} m → 整机通过："
+            f"**{'是' if c['fits_through'] else '否'}**",
         ]
     else:
         lines.append(f"- **{c['reason']}**")
@@ -143,6 +157,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--ring-xyz", default="3.0,1.0,-1.0",
                     help="环心世界系坐标，逗号分隔的 x,y,z")
     ap.add_argument("--ring-radius", type=float, default=0.5)
+    ap.add_argument("--vehicle-radius", type=float, default=0.15,
+                    help="机体半宽（m），用于扣净空；0 表示按点机体判定")
     ap.add_argument("--json", type=Path, default=None)
     args = ap.parse_args(argv)
 
@@ -150,7 +166,8 @@ def main(argv: list[str] | None = None) -> int:
     if len(ring_xyz) != 3:
         ap.error("--ring-xyz 必须是三个数 x,y,z")
 
-    tele = summarize_tlog(args.tlog, ring_xyz, args.ring_radius)
+    tele = summarize_tlog(args.tlog, ring_xyz, args.ring_radius,
+                          args.vehicle_radius)
     mission = (parse_mission_log(args.mission_log.read_text(
         encoding="utf-8", errors="replace")) if args.mission_log else None)
     print(format_report(tele, mission))

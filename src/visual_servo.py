@@ -58,14 +58,27 @@ class VisualServoController:
             kp=0.002, ki=0.0, kd=0.0005,
             integral_limit=0.0, output_limit=c.max_yaw_rate,
         ))
-        self.pid_z = PIDController(PIDGains(
+        # 两个高度通道，输入量纲不同，不能共用一个 PID（见 ADR-14）：
+        #   pid_alt  输入是米（搜索/丢失目标时的高度误差）；
+        #   pid_vert 输入是像素（对准时画面里的 ey）。
+        # 共用时 kp 只能迁就其中一个：取 0.5（米）让 1 px 误差就 0.5 m/s，
+        # 任何超过死区的垂直误差都直接饱和；取 0.008（像素）又让 1 m 高度
+        # 误差只输出 8 mm/s，高度保持失效。
+        self.pid_alt = PIDController(PIDGains(
             kp=0.5, ki=0.05, kd=0.1,
             integral_limit=0.0, output_limit=c.max_vel_z,
+        ))
+        # 与 pid_x 同量纲、同增益：像素→m/s 的斜率与横向一致，
+        # 1 m 横向/垂直偏差都对应约 1.5 m/s，不再出现单轴提前饱和。
+        self.pid_vert = PIDController(PIDGains(
+            kp=0.008, ki=0.0001, kd=0.001,
+            integral_limit=0.5, output_limit=c.max_vel_z,
         ))
         self._deadzone_active = {"x": False, "y": False}
 
     def reset(self) -> None:
-        for pid in (self.pid_x, self.pid_y, self.pid_yaw, self.pid_z):
+        for pid in (self.pid_x, self.pid_y, self.pid_yaw,
+                    self.pid_alt, self.pid_vert):
             pid.reset()
         self._deadzone_active = {"x": False, "y": False}
 
@@ -97,7 +110,7 @@ class VisualServoController:
             self.pid_x.reset()
             self.pid_yaw.reset()
         if in_y and not self._deadzone_active["y"]:
-            self.pid_y.reset()
+            self.pid_vert.reset()
         self._deadzone_active["x"] = in_x
         self._deadzone_active["y"] = in_y
 
@@ -118,9 +131,9 @@ class VisualServoController:
                 # 穿环中不依赖视觉，但要持续前飞
                 return (forward, 0.0, 0.0, 0.0)
             if phase == "search" and c.allow_blind_alt_hold:
-                # 搜索阶段保持高度：只输出 vz
+                # 搜索阶段保持高度：只输出 vz（这里是米，走 pid_alt）
                 vz = max(-c.max_vel_z,
-                         min(c.max_vel_z, self.pid_z.compute(alt_error, dt)))
+                         min(c.max_vel_z, self.pid_alt.compute(alt_error, dt)))
                 return (0.0, 0.0, vz, 0.0)
             # 真正目标丢失（align 阶段）→ 失效安全，全零
             return (0.0, 0.0, 0.0, 0.0)
@@ -134,7 +147,7 @@ class VisualServoController:
         # 前向速度用常量前馈（由 phase 决定），不再由 ex 兼任。
         vx = forward
         vy = self.pid_x.compute(ex, dt)   # 横向像素误差 → 机体右向
-        vz = self.pid_z.compute(ey, dt)   # 纵向像素误差 → 机体向下
+        vz = self.pid_vert.compute(ey, dt)  # 纵向像素误差 → 机体向下（像素量纲）
         # 对准靠平移完成；vyaw 由 ex 驱动会在接近时把光轴甩偏，故停用。
         vyaw = 0.0
 

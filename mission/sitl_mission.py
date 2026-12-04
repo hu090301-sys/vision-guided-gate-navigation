@@ -314,9 +314,20 @@ class SitlMission:
         if self._elapsed() > p.pass_duration_s:
             self._transition(SitlMissionState.LAND)
             return
-        # phase='pass' 触发前馈前飞（不依赖视觉）
+        # 穿环前段环仍在视场内（3 m 外、半径 0.5 m），这一段是唯一还能
+        # 修正对准残差的机会：对准判据的 30 px 残差，前飞 3 m 会被航向
+        # 偏差放大成几十厘米。环贴近/出框后检测自然失效，退化为盲飞前馈，
+        # 不需要额外的模式切换分支。
+        frame = self.camera.get_frame()
+        det = self._detect(frame)
+        visible = bool(det and det.found)
+        ex = ey = 0.0
+        if visible:
+            cx, cy = det.center_xy
+            ex = cx - frame.shape[1] / 2
+            ey = cy - frame.shape[0] / 2
         vx, vy, vz, vyaw = self.servo.compute_velocity(
-            0, 0, 1.0 / p.loop_hz, ring_visible=False, phase="pass")
+            ex, ey, 1.0 / p.loop_hz, ring_visible=visible, phase="pass")
         self.controller.send_velocity_body(vx, vy, vz, vyaw)
 
     def _detect(self, frame) -> RingDetection | None:

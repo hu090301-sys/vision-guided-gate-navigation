@@ -8,7 +8,7 @@ A layered, ROS-free autonomous navigation stack for a quadrotor — from percept
 
 > **Platform:** Raspberry Pi 5 (Ubuntu) · Holybro Kakute H7 V1.5 (STM32H743) · ArduPilot Copter **4.6** (hardware reads back 4.6.3 stable) · MAVLink · OpenCV
 > **Focus:** vision-based autonomous navigation · embedded systems · control · computer vision
-> **Evidence:** 1251-parameter read-back from the physical controller · 16 committed logs from 7 ArduPilot runs (MAVLink tlog, DataFlash, mission log) · 5/5 cold-start trials · tests that fail when a published number drifts from its log
+> **Evidence:** 1251-parameter read-back from the physical controller · 22 committed logs from 10 ArduPilot runs (MAVLink tlog, DataFlash, mission log) · 5/5 cold-start trials · 3/3 through-ring trials with ≥0.30 m clearance · tests that fail when a published number drifts from its log
 > 中文版见 [README.zh-CN.md](README.zh-CN.md)
 
 ## Why this project matters
@@ -30,23 +30,23 @@ flowchart TD
     A -->|"pose → projected ring image (world camera, SITL measured)"| P
 ```
 
-The feedback edge is now measured, not assumed: the `world` camera renders the ring from the aircraft's actual position/attitude, so convergence can only come from the controller's own velocity commands. That measurement exposed and fixed a pixel-error-to-velocity axis-mapping defect (20 s timeout → 8.21 s convergence; lateral miss 1.866 m → 0.252 m). It did **not** achieve a pass through the ring — see [results §9](docs/results.md) and [work queue 06](docs/work-queue/06-through-ring-accuracy.md).
+The feedback edge is measured, not assumed: the `world` camera renders the ring from the aircraft's actual position/attitude, so convergence can only come from the controller's own velocity commands. That loop handed over three defects in sequence — the pixel-error-to-velocity axis mapping, a vertical channel where one PID consumed both metres and pixels, and a pass phase that gave up on vision too early. With all three fixed, three cold starts cross the ring plane 0.013–0.054 m from its centre, leaving ≥0.30 m of single-side clearance after subtracting the airframe radius — see [results §9](docs/results.md) and [work queue 06](docs/work-queue/06-through-ring-accuracy.md).
 
 | Metric | Value |
 | :--- | :--- |
-| Test suite | 195 unit tests, all passing |
+| Test suite | 200 unit tests, all passing |
 | Perception latency | 1.2 ms/frame (synthetic) · 1.9 ms/frame (test gate image), 640×480¹ |
 | Detection rate | 142/180 = 78.9% on the test gate video |
 | End-to-end SITL | full 11-state path to `FINISH`, **5/5** cold-start trials |
 | GPS-denied SITL (measured) | pre-arm check refuses arming (`Arm: AHRS: waiting for home`); mission aborts at `ARM`³ |
 | Real perception in the loop | video → PID → velocity → flight controller, ~42 s full run |
-| Line coverage | 78%² |
+| Line coverage | 79%² |
 | Code quality | zero `ruff` violations |
 | CI | 3 Python versions (3.10/3.11/3.12) + lint + coverage |
 | Languages | ~3,700 lines Python + ~665 lines C++ |
 
 ¹ measured on an x86-64 dev machine; Raspberry Pi 5 figures pending.
-² `python -m pytest tests/ --cov=. --cov-report=term` → `TOTAL ... 78%` (line-rate 0.7846 in `coverage.xml`); measured on Python 3.10. See [**Measured results**](docs/results.md).
+² `python -m pytest tests/ --cov=. --cov-report=term` → `TOTAL ... 79%` (line-rate 0.7861 in `coverage.xml`); measured on Python 3.10. See [**Measured results**](docs/results.md).
 ³ `GPS1_TYPE=0` and everything else unchanged; 3/3 cold-start runs identical. See [`docs/results.md` §7](docs/results.md).
 
 📚 **Deeper reading:** [**Measured results**](docs/results.md) · [System architecture](docs/architecture.md) · [Design decisions (ADR)](docs/design-decisions.md) · [Contributing](docs/contributing.md)
@@ -64,7 +64,7 @@ its log (`tests/test_telemetry_tools.py`, `tests/test_analyze_gps_denied.py`,
 | Airframe | Assembled Kakute H7 quadrotor | Three photographs archived in [`docs/hardware/`](docs/hardware/README.md) |
 | MAVLink link | Connect, mode switch, arm, take-off, land, self-disarm | ArduPilot instance (SITL), one `COMMAND_ACK` per command |
 | Mission logic | 11-state path to `FINISH`, **5/5** cold starts, 426–445 steps | `main.py --sitl`; telemetry in [`docs/sitl/`](docs/sitl/README.md) |
-| Visual servoing | Pixel error → velocity sign; convergence from feedback alone | `world` camera (pose-driven pinhole projection), before/after runs |
+| Visual servoing | Pixel error → velocity sign; convergence from feedback alone; 0.013–0.054 m from ring centre | `world` camera (pose-driven pinhole projection), before/after pair + 3 through-ring cold starts |
 | Perception | 142/180 = 78.9% on the test-gate video, 1.2–1.9 ms/frame | `scripts/bench_perception.py`, 640×480 |
 | Fail-safe | Pre-arm refusal without GPS; GCS failsafe → RTL when the heartbeat stops | 3 cold starts + control experiment |
 
@@ -78,12 +78,17 @@ given, so the same command layer that drives the SITL runs over `udp:` drives a 
 
 ### Two findings worth reading
 
-- **A real control defect, exposed only by closing the loop.** The `world` camera renders the
-  ring from the aircraft's actual pose, so convergence can come from nothing but the controller.
-  Two runs with identical configuration and one variable (the axis mapping) showed alignment
-  going from a 20 s timeout to 8.21 s convergence, and lateral miss from 1.866 m to 0.252 m.
-  The aircraft still passes 0.756 m from a 0.5 m ring — vertical error and camera mounting
-  offset remain open ([results §9](docs/results.md), [work queue 06](docs/work-queue/06-through-ring-accuracy.md)).
+- **Three real control defects, exposed only by closing the loop.** The `world` camera renders
+  the ring from the aircraft's actual pose, so convergence can come from nothing but the controller.
+  The loop gave them up one at a time: the pixel-error-to-velocity axis mapping (alignment
+  20 s timeout → 8.21 s convergence, lateral miss 1.866 m → 0.252 m); a vertical channel where a
+  single PID consumed both metres and pixels, driving height into a self-excited oscillation
+  between 0.39 m and 1.73 m; and a `PASS_RING` phase that stopped looking at the ring and carried
+  that oscillation peak into the gate. After all three, three cold starts cross the plane
+  0.013–0.054 m from centre, with ≥0.30 m clearance left after the airframe radius
+  ([results §9](docs/results.md), [work queue 06](docs/work-queue/06-through-ring-accuracy.md)).
+  The earlier `mock` / `video` cameras could not expose any of them: their images do not respond to
+  motion, and the state machine reached `FINISH` regardless.
   The earlier `mock` and `video` sources never exposed this: both render frames independently of
   motion, and the state machine reaches `FINISH` either way.
 - **Parameters the firmware was silently dropping.** A read-back on a running instance showed
@@ -96,7 +101,7 @@ given, so the same command layer that drives the SITL runs over `udp:` drives a 
   enabled an interrupted heartbeat made the flight controller switch to RTL. See
   [results §7–§8.1](docs/results.md).
 
-**Tests:** 195 unit tests pass on a hardware-less machine (`195 passed`; on a host with a real
+**Tests:** 200 unit tests pass on a hardware-less machine (`200 passed`; on a host with a real
 `/dev/video*` the three no-hardware camera cases skip). CI covers 3 Python versions + lint + coverage.
 
 
@@ -112,7 +117,7 @@ This repository contains **two generations** of the project. Both are kept to sh
 
 | Generation | Entry point | Scale | Role |
 | :--- | :--- | :--- | :--- |
-| **Main stack (primary entry point)** | `main.py` + `src/` + `vision/` + `mission/` | ~1,700 lines, 195 tests | Full 5-layer stack: PID visual servoing, dual-window red-ring HSV, 11-state SITL mission, safety gates, camera HAL. |
+| **Main stack (primary entry point)** | `main.py` + `src/` + `vision/` + `mission/` | ~1,700 lines, 200 tests | Full 5-layer stack: PID visual servoing, dual-window red-ring HSV, 11-state SITL mission, safety gates, camera HAL. |
 | Early stack (reference) | `scripts/run_navigation.py` + `perception/` + `control/` + `communication/` | ~1,400 lines; tests live in the main suite | Simpler PnP-based stack; kept because it documents the camera-to-body frame-convention fix and the MAVLink failsafe design. Not the main entry point. |
 | Legacy C++ detector | `legacy/orbbec_circle_detection/` | 665 lines, 4 modules + CMake | Feb 2026 Orbbec-camera circle detector (`cv::HoughCircles`), preserved as historical code. |
 
@@ -137,7 +142,7 @@ The two stacks use separate configuration files — `config.yaml` for the main s
 | | `hsv_calibrator.py` | 10 trackbars + 6 presets + JSON profile manager |
 | `mission/` | `state_machine.py` | 10-state mission + `DemoSimulation` (Gaussian-random-walk wind model) |
 | | `sitl_mission.py` | 11-state full SITL autonomous-flight state machine |
-| `tests/` | 16 test files | 195 unit tests |
+| `tests/` | 16 test files | 200 unit tests |
 
 ---
 
@@ -188,7 +193,7 @@ Moving to H743 enabled the GUIDED-mode MAVLink visual-servoing loop. **Lesson:**
 | 2026.01.19 | Python control scripts: `takeoff_land.py`, `fly_square.py` (validated NED position control) |
 | 2026.01.21–23 | ROS2 compatibility troubleshooting; switched to Orbbec SDK direct capture |
 | 2026.02.03 | Reinstalled SDK1 (Astra Mini Pro does not support SDK2); `pyorbbecsdk` import verified |
-| 2026.11–12 | Consolidated the navigation stack (PID visual servoing, 11-state mission, safety gates; 195 unit tests), English README, published on GitHub |
+| 2026.11–12 | Consolidated the navigation stack (PID visual servoing, 11-state mission, safety gates; 200 unit tests), English README, published on GitHub |
 
 ---
 
@@ -217,7 +222,7 @@ python scripts/run_navigation.py --source video --video data/test_gate.mp4 --no-
 
 Detection boxes, current state, and velocity commands are displayed on screen; `[DRY-RUN]` logs print controller output.
 
-### 3. Unit tests (195 tests)
+### 3. Unit tests (200 tests)
 
 ```bash
 python -m pytest tests/ -q
@@ -321,7 +326,7 @@ All parameters are externalized:
 Stated against the **main stack** (see [Validation status](#validation-status) for the evidence behind each row):
 
 - **No validated lateral pose source on real hardware.** Body-frame velocity commands need a lateral position/velocity estimate. SITL has simulated GPS; the assembled vehicle has neither GPS nor optical flow, so real-world cross-track control is not a closed loop yet. In simulation, disabling GPS (`GPS1_TYPE=0`) stops the mission even earlier — the flight controller refuses to arm — which is measured, not inferred; whether the physical vehicle behaves the same is **not** known. See [architecture §9](docs/architecture.md) and [`docs/results.md` §7](docs/results.md).
-- **Vision feedback is measured, but the gate is not passed.** The `world` camera confirmed a real axis-mapping defect and its fix (lateral miss 1.866 m → 0.252 m). However, the aircraft still passes 0.756 m from a 0.5 m ring; vertical error and camera mounting offset are unresolved. See [results §9](docs/results.md) and [work queue 06](docs/work-queue/06-through-ring-accuracy.md).
+- **Vision is validated to centimetres on synthetic imagery, not on a real camera.** The `world` camera renders the ring from the aircraft's true pose; three cold starts cross the plane 0.013–0.054 m from centre (≥0.30 m clearance after the airframe radius), after fixing the axis mapping, the vertical channel's mixed units and the blind pass phase. But that image is a pinhole projection with no lighting, texture or lens distortion, and the physical vehicle has neither GPS nor a validated lateral pose source, so this layer waits on hardware. See [results §9](docs/results.md).
 - **Single gate.** `ALIGN_RING → PASS_RING` handles one ring; continuous multi-gate runs require resetting the state machine.
 - **Color detection is lighting-sensitive.** The six HSV presets help, but strong outdoor sunlight may still require a polarizer or ArUco/AprilTag markers.
 - **Depth is not fused.** The early stack captured Orbbec RGB-D data; the main stack does not feed depth into the guidance loop.

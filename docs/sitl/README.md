@@ -9,11 +9,17 @@
 | 2026-12-04 无 GPS 实验 ×3 | MockCamera | 默认 + `gate_sitl_nogps.parm`（`GPS1_TYPE,0`） | `2026-12-04_sitl_gps_denied*` |
 | 2026-12-04 视觉闭环（旧轴映射） | `PoseCamera`（world，按位姿渲染） | 默认 + `config/sitl_world_camera.yaml`，改控制律前 | `2026-12-04_sitl_world_camera_before.*` |
 | 2026-12-04 视觉闭环（新轴映射） | `PoseCamera`（world，按位姿渲染） | 同一配置，唯一变量是轴映射 | `2026-12-04_sitl_world_camera_after.*` |
+| 2026-12-04 穿环精度 ×3（冷启动） | `PoseCamera`（world，按位姿渲染） | 同一配置 + 垂直通道拆量纲 + 穿环段视觉 | `2026-12-04_sitl_world_camera_pass1..3.*` |
 
-`world` 两次运行是**合成画面**（针孔投影），不是真实相机实拍；环由 `LOCAL_POSITION_NED`
+`world` 全部运行都是**合成画面**（针孔投影），不是真实相机实拍；环由 `LOCAL_POSITION_NED`
 + `ATTITUDE` 实时渲染，飞机不动画面就不动。分析见
 [`scripts/analyze_world_camera.py`](../../scripts/analyze_world_camera.py) 与
 [`docs/results.md` §9](../results.md)。
+
+`pass1..3` 是队列 06 的验收数据：三次 `--wipe` 冷启动，末状态均 `FINISH`，
+穿越环平面时距环心 0.054 / 0.044 / 0.013 m，扣机体半径 0.15 m 后单边净空
+0.296 / 0.306 / 0.337 m。汇总在 [`trials_world_camera.json`](trials_world_camera.json)，
+判定口径（点机体 vs 扣桨盘）与两次改动的归因见 [`docs/work-queue/06`](../work-queue/06-through-ring-accuracy.md)。
 
 本批日志在加固改动（阶段超时、断链中止、飞控接管降落）**之后**重跑得到；
 `gate_sitl.parm` 的参数名按 4.6 固件修正（`FS_GCS_ENABL` → `FS_GCS_ENABLE`）**之后**

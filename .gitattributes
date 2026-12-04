@@ -17,3 +17,11 @@
 *.gitattributes text eol=lf
 .editorconfig text eol=lf
 LICENSE text eol=lf
+
+# Telemetry evidence — never let line-ending normalisation touch these.
+# tlog/bin are binary containers; a CRLF rewrite would corrupt the byte stream
+# that the analysis scripts and their tests read back.
+*.tlog binary
+*.bin binary
+*.log text eol=lf
+*.json text eol=lf

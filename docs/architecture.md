@@ -77,12 +77,13 @@
 
 ### 4.1 外环（机载，`mission.loop_hz`）
 
-四个独立 PID 通道（`src/visual_servo.py`），输出语义为 MAV_FRAME_BODY_NED：
+四路 PID 与一路常量前馈（`src/visual_servo.py`），输出语义为 MAV_FRAME_BODY_NED：
 
 | 通道 | 误差输入 | 输出 | 说明 |
 | :--- | :--- | :--- | :--- |
 | `pid_x` | 环心的水平像素误差 `ex` | vy（机体右向速度） | 相机光轴沿机体 +x，图像 +u 即机体右；2026-12-04 由 world 相机实测纠正（ADR-11） |
-| `pid_z` | 环心的垂直像素误差 `ey` | vz（机体下向速度） | 图像 +v 即机体下；对准阶段纠正纵向误差。搜索盲飞时同一 PID 吃 `alt_error` |
+| `pid_vert` | 环心的垂直像素误差 `ey` | vz（机体下向速度） | 图像 +v 即机体下；与 `pid_x` 同量纲同增益（ADR-14） |
+| `pid_alt` | 高度误差 `alt_error`（**米**） | vz（机体下向速度） | 只在搜索/丢目标时用；与像素通道分开，避免一个 `kp` 迁就两种量纲（ADR-14） |
 | — | 无 | vx（前向速度） | 常量前馈：`align` 用 `align_forward_vel`，`pass` 用 `pass_forward_vel`；不再由 `ex` 兼任 |
 | `pid_yaw` | —（对准阶段停用时为 0） | yaw_rate（偏航角速度） | 搜索时状态机直接给固定 0.3 rad/s 扫描；对准靠平移完成，不再由 `ex` 驱动偏航 |
 
@@ -145,7 +146,7 @@ stateDiagram-v2
 | TAKEOFF | 下发起飞高度 `takeoff_alt_m` | 相对高度 ≥ 0.9 × 目标高度；`takeoff_timeout_s` 超时 → ABORT |
 | SEARCH_RING | 检测环；未检出则以 0.3 rad/s 偏航扫描并保持高度 | 检出 → ALIGN_RING；重试次数用尽 → 仿真下 ALIGN_RING，真机下 ABORT |
 | ALIGN_RING | 像素误差 → PID → 速度指令 | 连续 `align_consecutive_frames` 帧误差在容差内 → PASS_RING；对准中丢目标且超时 → 仿真下 PASS_RING，真机下 ABORT |
-| PASS_RING | 盲飞前馈前飞 | 持续 `pass_duration_s` → LAND |
+| PASS_RING | 前飞 + 视场内的视觉修正 | 环仍可见时按 `ex/ey` 闭环修残差，检测失效后退化为常量前馈；持续 `pass_duration_s` → LAND（ADR-15） |
 | LAND | 下发一次 `NAV_LAND`，由飞控接管下降 | 飞控自行上锁（HEARTBEAT `armed=False`）→ FINISH；`land_timeout_s` 超时仍解锁 → ABORT 并再下一道降落 |
 | FINISH / ABORT | 终态。ABORT 时进程以非零码退出 | — |
 

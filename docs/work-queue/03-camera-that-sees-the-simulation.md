@@ -187,4 +187,4 @@ mv docs/sitl/sitl.tlog docs/sitl/<日期>_sitl_world_camera.tlog
 - 冻结位姿对照：通过（`test_frozen_pose_cannot_converge_align_by_feedback`）
 - `gates.world` 的处理：`git rm` 删除，理由见 ADR-12（针孔渲染已足够，Gazebo 依赖重且无引用）
 - 单元测试：新增 22 个用例（相机投影/方向/视场/冻结、分析器、日志钉数字、配置注入），全量 186 passed；MockCamera 5 次冷启动复测 5/5（43.07–43.15 s），证明修复无副作用
-- 与本文件预期不符的地方：任务书第 7 步预期"修完穿环"，实测**没有**穿过环；没有为凑结果调 PID 或检测阈值，按真实性红线如实记录到 `docs/results.md` §9 与 `06`
+- 与本文件预期不符的地方：任务书第 7 步预期"修完穿环"，实测**没有**穿过环；没有为凑结果调 PID 或检测阈值，按真实性红线如实记录到 `docs/results.md` §9 与 `06`。该缺口后由 `06` 闭合（垂直通道拆量纲 + 穿环段视觉，3 次冷启动距环心 0.013–0.054 m）
