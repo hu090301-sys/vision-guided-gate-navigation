@@ -10,6 +10,7 @@ mavlink_sitl.py —— SITL MAVLink 控制器
   _CMD_ACK_TIMEOUT        = 5.0 s    等待 COMMAND_ACK
   _DISARM_RETRY_COUNT     = 6        上锁被拒后的最多重试次数（普通上锁，不强制）
   _DISARM_RETRY_INTERVAL  = 0.5 s    每次重试间隔，给飞控完成 land_complete 的时间
+  _HEARTBEAT_HZ_DEFAULT   = 0        默认不发心跳（历史行为，见 ADR-13）
 
 线程安全：遥测由守护线程解析，所有快照读写用 threading.Lock 保护。
 失效保护：心跳超时或遥测线程退出都会把 `connected` 置假，任务机据此立即中止。
@@ -47,6 +48,9 @@ class SitlConfig:
     target_system: int = 1
     target_component: int = 1
     telemetry_log_path: str | None = None  # 有值时写 tlog 遥测日志
+    # >0 时按此频率发 HEARTBEAT，让飞控的 FS_GCS_ENABLE 保护真正生效。
+    # 默认 0 = 不发，保持历史行为；真机改这个之前必须先确认返航点与场地。
+    send_heartbeat_hz: float = 0.0
 
 
 class SitlController:
@@ -61,6 +65,7 @@ class SitlController:
         self._master = None
         self._lock = threading.Lock()
         self._telemetry_thread: threading.Thread | None = None
+        self._heartbeat_thread: threading.Thread | None = None
         self._stop_event = threading.Event()
         self._telemetry = self._fresh_telemetry()
         self.velocity_history: list[tuple[float, float, float, float]] = []
@@ -71,6 +76,12 @@ class SitlController:
         self._acks: dict[int, tuple[int, float]] = {}
         self._ack_since: dict[int, float] = {}
         self._has_position = False  # 是否收到过 GLOBAL_POSITION_INT
+        # 供 PoseCamera 渲染用的机体位姿，由遥测线程更新。
+        # 位置用 NED 局部坐标（相对起飞点），姿态用四元数 (w,x,y,z) body→NED。
+        # 拿不到遥测时给原点+单位四元数：渲染出的环在固定位置，
+        # 与 MockCamera 不同——它不会自己向画面中心挪。
+        self._pose_position = (0.0, 0.0, 0.0)
+        self._pose_quaternion = (1.0, 0.0, 0.0, 0.0)
         self._last_heartbeat = 0.0  # 最近一次 HEARTBEAT 的单调时刻
         self._link_lost_logged = False  # 链路丢失只告警一次，恢复后重新武装
         self._tlog = None  # 自己写的 tlog 遥测日志文件
@@ -129,8 +140,47 @@ class SitlController:
         except Exception as exc:
             self.log.warning("request_data_stream_send failed: %s", exc)
         self._start_telemetry_thread()
+        self._start_heartbeat_thread()
         self.log.info("SITL connected: %s", c.connection_string)
         return True
+
+    def _start_heartbeat_thread(self) -> None:
+        """按配置周期发 GCS 心跳，让飞控的 FS_GCS_ENABLE 保护有条件触发。
+
+        飞控只在见过 SYSID_MYGCS（默认 255）心跳后才检查 GCS 失效保护
+        （源码 sysid_mygcs_seen() 只在 HEARTBEAT/RC_CHANNELS_OVERRIDE/
+        MANUAL_CONTROL 里调用）。本控制器默认不发心跳，所以那层保护
+        是"配了但不触发"——见 docs/results.md §8。
+
+        默认 send_heartbeat_hz=0 时一条不发，保持历史行为。
+        真机开启前必须确认返航点与场地：上位机卡死超过 FS_GCS_TIMEOUT
+        （默认 5 s）飞控会按 FS_GCS_ENABLE 动作（=1 是 RTL）。
+        """
+        hz = float(self.cfg.send_heartbeat_hz)
+        if hz <= 0 or self._master is None:
+            return
+        interval = 1.0 / hz
+
+        def worker():
+            while not self._stop_event.is_set():
+                try:
+                    self._master.mav.heartbeat_send(
+                        mavutil.mavlink.MAV_TYPE_GCS,
+                        mavutil.mavlink.MAV_AUTOPILOT_INVALID,
+                        0, 0,
+                        mavutil.mavlink.MAV_STATE_ACTIVE)
+                except Exception as exc:
+                    # 心跳失败不能影响主控制链路；告警一次即可
+                    if not getattr(self, "_heartbeat_error_logged", False):
+                        self._heartbeat_error_logged = True
+                        self.log.warning("heartbeat send failed: %s", exc)
+                self._stop_event.wait(interval)
+
+        self._heartbeat_thread = threading.Thread(
+            target=worker, name="sitl-heartbeat", daemon=True)
+        self._heartbeat_thread.start()
+        self.log.info("GCS heartbeat enabled at %.1f Hz (sysid %d)",
+                      hz, self.cfg.system_id)
 
     def _start_telemetry_thread(self) -> None:
         self._stop_event.clear()
@@ -259,6 +309,14 @@ class SitlController:
                 tele.lat = msg.lat / 1e7
                 tele.lon = msg.lon / 1e7
                 tele.heading_deg = msg.hdg / 100.0
+            elif t == "LOCAL_POSITION_NED":
+                self._pose_position = (float(msg.x), float(msg.y), float(msg.z))
+            elif t == "ATTITUDE":
+                q = getattr(msg, "q", None)
+                if q is not None and len(q) >= 4:
+                    # pymavlink 的 ATTITUDE.q 是 [w, x, y, z]（body→NED）
+                    self._pose_quaternion = (float(q[0]), float(q[1]),
+                                             float(q[2]), float(q[3]))
             elif t == "VFR_HUD":
                 tele.ground_speed_m_s = float(msg.groundspeed)
                 # 兜底只在还没收到过 GLOBAL_POSITION_INT 时生效。
@@ -278,6 +336,16 @@ class SitlController:
             t = self._telemetry
             return type(t)(**{k: v for k, v in vars(t).items()
                               if not k.startswith("_")})
+
+    @property
+    def pose(self):
+        """给 PoseCamera 的机体位姿快照：(xyz_ned, quaternion_wxyz)。
+
+        锁内拷贝成 tuple，渲染线程读到的永远是一致的一帧，
+        不会拿到"位置更新了、姿态还没更新"的中间态。
+        """
+        with self._lock:
+            return (self._pose_position, self._pose_quaternion)
 
     def is_in_air(self) -> bool:
         return self.telemetry.rel_alt_m > 0.1
@@ -387,6 +455,9 @@ class SitlController:
 
     def release(self) -> None:
         self._stop_event.set()
+        if self._heartbeat_thread is not None:
+            self._heartbeat_thread.join(timeout=1.0)
+            self._heartbeat_thread = None
         if self._telemetry_thread is not None:
             self._telemetry_thread.join(timeout=1.0)
             self._telemetry_thread = None

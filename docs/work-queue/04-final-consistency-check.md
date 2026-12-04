@@ -38,8 +38,8 @@ grep -rnE "\b[0-9]+ (unit )?tests|[0-9]+ 个(单元)?(测试|用例)|[0-9]+ pass
 
 四处引用必须等于实际个数。
 
-覆盖率同理。`README.md` 与 `README.zh-CN.md` 的表格写 77%，`docs/results.md` §4 写
-`TOTAL ... 77%`（line-rate 0.772）。换代码后按 §4 的 CI 同款命令重测，三处同步更新。
+覆盖率同理。`README.md` 与 `README.zh-CN.md` 的表格写 78%，`docs/results.md` §4 写
+`TOTAL ... 78%`（line-rate 0.7846）。换代码后按 §4 的 CI 同款命令重测，三处同步更新。
 
 ### 3. 没有遗留的过渡性声明
 
@@ -96,3 +96,15 @@ TZ=UTC python -m pytest tests/ -q
 - 第 4 步查出的不一致：
 - 第 5 步跑不通的命令：
 - 第 7 步查出的孤儿文件：
+
+## 结果记录（已完成）
+
+- 完成日期 / 提交哈希：2026-12-04
+- 第 1 步重新生成的差异：0。`analyze_telemetry.py` 对入库端到端 tlog 重跑，`metrics.json` 与 `report.md` 逐字一致，stderr 无"任务日志与遥测对不上"告警
+- 第 2 步实际测试个数与四处引用：`collect-only` = **195**，README 中英、contributing、results §4 四处均为 195（跳过场景下 192 passed + 3 skipped）
+- 第 3 步查出的残留：README 与正式 docs 里 0 处；"日志早于加固"等仅存在于 work-queue 任务书的历史记录与检查清单里，属于合法历史
+- 第 4 步查出的不一致并已修：架构 §2 相机列表与 §7 硬件抽象表缺 `VideoCamera`/`PoseCamera`；README 文件树缺 `sim_camera.py`；两处已补
+- 第 5 步跑不通的命令：0。三条 `scripts/analyze_*.py` 命令按文档原样执行成功
+- 第 6 步：`ruff` All checks passed；`pytest` 195 passed；`TZ=UTC pytest` 195 passed；覆盖率 `TOTAL 1272/274 → 78%`（line-rate 0.7846），三处文档已同步；CI 推送后确认
+- 第 7 步查出的孤儿文件：`config/sitl_heartbeat.yaml`（0 引用）→ 已在 results §8.1 引用并入库；`docs/sitl/2026-12-04_sitl_real_perception.bin` 仍未跟踪且无文档引用，按既有约定保持不入仓
+- 覆盖率口径变化：77% → 78%，原因是本轮新增心跳/相机/分析代码有测试覆盖；不是放宽阈值

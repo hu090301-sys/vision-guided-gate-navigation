@@ -24,6 +24,18 @@ from src.utils import dataclass_params, load_yaml, setup_logger
 from src.visual_servo import VisualServoConfig, VisualServoController
 
 
+def apply_servo_config(servo_cfg: VisualServoConfig, data: dict) -> VisualServoConfig:
+    """只覆盖 dataclass 认识的字段，其余忽略。
+
+    同一份配置可能同时喂给多个对象；直接 setattr 未经验证的键会把
+    typo 静默变成新属性，看起来配了、实际没生效（队列 02 的教训）。
+    """
+    for key, value in (data or {}).items():
+        if hasattr(servo_cfg, key):
+            setattr(servo_cfg, key, value)
+    return servo_cfg
+
+
 def _build_safety(cfg: dict, cli_mode: str | None) -> SafetyConfig:
     """simulation_mode 推断优先级。"""
     app = cfg.get("app", {})
@@ -82,9 +94,19 @@ def run_sitl(cfg: dict, safety: SafetyConfig, logger) -> int:
     # 相机不再写死 mock：配 vision.camera.mode 就能用真实感知跑 SITL 闭环，
     # 这是"全 Mock 单测"与"真机"之间缺的那一格验证。
     cam_cfg = cfg.get("vision", {}).get("camera", {})
-    camera = create_camera(cam_cfg.get("mode", "mock"), cam_cfg)
+    # world 相机要从飞控读实时位姿，所以控制器必须先于相机创建；
+    # 其他相机模式不受这个顺序影响。
     controller = create_controller("sitl", cfg.get("mavlink", {}), safety)
-    servo = VisualServoController(VisualServoConfig())
+    # 传只读快照的可调用形式：position/attitude 每帧都从遥测线程更新，
+    # 不能在建相机时把 tuple 定死（那是冻结位姿，闭环就不成立了）。
+    pose_provider = (lambda: controller.pose) if cam_cfg.get("mode") == "world" else None
+    camera = create_camera(cam_cfg.get("mode", "mock"), cam_cfg,
+                           pose_provider=pose_provider)
+    # world 相机用 align_forward_vel=0 先悬停对准、再前飞穿环；
+    # 默认配置（MockCamera）不变。
+    servo_cfg = apply_servo_config(
+        VisualServoConfig(), cfg.get("servo", {}))
+    servo = VisualServoController(servo_cfg)
     # 丢目标后盲飞穿环只允许在仿真里发生；由安全栅栏的 simulation_mode 决定，
     # 而不是让任务机自己去猜当前是不是真机。
     mission = SitlMission(

@@ -106,8 +106,8 @@ python scripts/run_sitl_trials.py --trials 5 \
 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest tests/ -q
 ```
 
-**164 个用例**：无摄像头环境下 164 passed；本机存在真实 `/dev/video*` 时
-3 个「无硬件」用例按前提跳过（161 passed + 3 skipped）。CI 覆盖 3 个 Python 版本 + ruff + 覆盖率。
+**195 个用例**：无摄像头环境下 195 passed；本机存在真实 `/dev/video*` 时
+3 个「无硬件」用例按前提跳过（192 passed + 3 skipped）。CI 覆盖 3 个 Python 版本 + ruff + 覆盖率。
 
 覆盖率按 CI 同款命令测（Python 3.10，x86-64 开发机）：
 
@@ -115,7 +115,7 @@ PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest tests/ -q
 python -m pytest tests/ --cov=. --cov-report=term --cov-report=xml
 ```
 
-`TOTAL 1193 行 / 272 未覆盖 → 77%`（`coverage.xml` 的 `line-rate` = 0.772）。
+`TOTAL 1272 行 / 274 未覆盖 → 78%`（`coverage.xml` 的 `line-rate` = 0.7846）。
 分母含早期栈与硬件粘合层等未做单元覆盖的模块，不是只算主栈的覆盖率。
 
 ## 5. 测量抓到的真缺陷：测试素材与检测器颜色脱节
@@ -264,6 +264,85 @@ python scripts/analyze_gps_denied.py docs/sitl/2026-12-04_sitl_gps_denied.tlog \
   因此 §2/§3 的运行里这层保护**已配置但不触发**，这也解释了打开它之后 5 次试验结果不变。
 - sysid 255 是 ArduPilot `SYSID_MYGCS` 的默认值；本机 SITL 二进制的参数表里没有这个
   参数（真机 4.6.3 有），实测 255 被当作地面站。
-- 真机上这条参数目前是 `FS_GCS_ENABLE = 0`（见 [`docs/hardware/README.md`](hardware/README.md)）。
-  是否让机载控制器周期发心跳、从而让这层保护真正生效，是**待决事项**，见
-  [`docs/work-queue/05-gcs-heartbeat-failsafe.md`](work-queue/05-gcs-heartbeat-failsafe.md)。
+- 真机上这条参数目前是 `FS_GCS_ENABLE = 0`（见 [`docs/hardware/README.md`](hardware/README.md)），
+  **本次没有改**。是否开启由仓库所有者按场地决定。
+
+### 8.1 让保护真正生效：配置化 GCS 心跳（队列 05，2026-12-04）
+
+`SitlConfig.send_heartbeat_hz`（`mavlink.send_heartbeat_hz`）默认 **0**：不发心跳，
+保持上面 §8 描述的历史行为。设为 >0（建议 1 Hz）后，`SitlController` 的守护线程
+按频率以 sysid 255、`MAV_TYPE_GCS` 发 `HEARTBEAT`，`release()` 后线程回收、不再发。
+
+仿真实测（同一份 `gate_sitl.parm`，`FS_GCS_ENABLE=1`）：
+
+| 条件 | 结果 |
+| :--- | :--- |
+| 默认配置（0 Hz，不发心跳） | 5/5 冷启动到 `FINISH`（沿用 §3 的 trials.json） |
+| `send_heartbeat_hz: 1.0`，心跳持续（配置 [`config/sitl_heartbeat.yaml`](../config/sitl_heartbeat.yaml)、数据 [`sitl/trials_heartbeat.json`](sitl/trials_heartbeat.json)） | **5/5** 到 `FINISH`，42.11–43.12 s，步数 439–464；持续心跳不误触发保护 |
+| 发心跳 → 解锁起飞 → 停发心跳 | 停发前 rel_alt **1.20 m**、`GUIDED`、`armed=True`；停发后飞控 **自动切 RTL**（`armed=True`），`MODE -> RTL` |
+
+第三行由 [`scripts/probe_gcs_heartbeat.py`](../scripts/probe_gcs_heartbeat.py) 实测：
+它直接用本项目的 `SitlController` 发心跳，先验证飞控认可（切 GUIDED、解锁、起飞成功），
+再 `release()` 停发，观察 25 s 内的 `HEARTBEAT` 模式与 `STATUSTEXT`。
+另一次未解锁条件下的探针里，停发心跳后飞控给出 `GCS Failsafe` 与
+`PreArm: GCS failsafe on`——未解锁时只报预检告警、不切 RTL，符合预期。
+
+**边界**：以上全部是**仿真**行为。真机 `FS_GCS_ENABLE` 仍为 0，本次没有开启；
+真机开启前必须确认返航点、场地与遥控器接管，否则上位机卡死超过 `FS_GCS_TIMEOUT`
+（默认 5 s）就会触发 RTL。见 ADR-13 与
+[`docs/work-queue/05-gcs-heartbeat-failsafe.md`](work-queue/05-gcs-heartbeat-failsafe.md)。
+
+## 9. 视觉伺服闭环：按位姿渲染的相机与轴映射缺陷
+
+前面 §2/§5 里的相机（MockCamera 向中心挪、VideoCamera 按视频时间走）都不看飞机的
+实际运动——它们检验的是"图像→检测→PID→速度指令→飞控"这条**通路**通不通，
+不是"视觉伺服作为闭环控制是否有效"。队列 03 新增 `world` 相机（`src/sim_camera.py`）：
+环由飞机的 `LOCAL_POSITION_NED` + `ATTITUDE` 经针孔投影实时渲染，飞机不动画面不动。
+它是**合成画面**，不是真实相机实拍，但没有它就无法检验闭环符号。
+
+环放在世界系 `(3.0, 1.0, −1.0)` m（前方 3 m、右侧 1 m、比相机低 0.5 m），
+半径 0.5 m、管径 0.04 m。纵向偏置是刻意的：环若正在相机高度上，`ey≈0`，
+下面这个缺陷就测不出来。前向 3 m 也是刻意的：0.04 m 管径在此处投影约 7 px，
+刚好越过检测器形态学的侵蚀阈值——没有调检测阈值或 PID 增益来凑。
+
+两次运行配置完全相同，唯一变量是 `src/visual_servo.py` 的像素误差→速度映射。
+日志 [`before`](sitl/2026-12-04_sitl_world_camera_before.tlog) /
+[`after`](sitl/2026-12-04_sitl_world_camera_after.tlog)，用
+[`scripts/analyze_world_camera.py`](../scripts/analyze_world_camera.py) 从 tlog 解出：
+
+| 指标 | 改前（旧映射） | 改后（新映射） |
+| :--- | :--- | :--- |
+| `ALIGN_RING` 离开方式 | 走满 20.05 s **超时** | 8.21 s **误差进容差** |
+| 末状态 / 步数 | `FINISH` / 760 | `FINISH` / 602 |
+| 穿越环平面 | 是（x 跨 3.0 m） | 是 |
+| 穿越时横向偏差 | 1.866 m | **0.252 m** |
+| 穿越时纵向偏差 | 0.545 m | 0.712 m |
+| 距环心 | 1.944 m | **0.756 m** |
+| 进入环内（半径 0.5 m） | 否 | **否** |
+
+**旧映射的缺陷**：`ex`（水平像素误差）接到 `vx`/`vyaw`，`ey`（垂直误差）接到 `vy`
+（横向平移），`vz` 只吃 `alt_error`（对准阶段传 0）。横向平移不改变环在画面里的高低，
+所以 `ey` 没有消除通道：对准只能 20 s 超时离开，飞机从环的**左侧 1.866 m** 掠过。
+两次运行状态机都到了 `FINISH`——`FINISH` 完全掩盖了这个缺陷。
+
+**修复**：`ex → vy`（机体右移）、`ey → vz`（机体下移），`vx` 用常量前馈，`vyaw` 不再由
+`ex` 驱动；并把 world 配置的对准前馈设为 0（先悬停对准、再在 `PASS_RING` 前飞穿环）。
+横向偏差从 1.866 m 降到 0.252 m，证实符号修正起作用。
+
+**没有解决的部分（照实写）**：纵向偏差从 0.545 m 增到 0.712 m，飞机距环心 0.756 m，
+仍大于 0.5 m 环半径——**没有真正穿过环**。这不是"跑通"：世界系环心、相机安装偏移、
+`PASS_RING` 阶段的前飞轨迹之间还缺一次系统标定。不为了让它穿环去调 PID 增益或检测阈值，
+该项作为开放问题留在 `docs/work-queue/06`。
+
+三层相机来源各自验证了什么：
+
+| 相机 | 画面来源 | 验证了什么 | 没验证什么 |
+| :--- | :--- | :--- | :--- |
+| `MockCamera` | 脚本每帧向中心挪 8 px | 检测→PID→指令→飞控的**通路**，无硬件单测 | 闭环符号；收敛是脚本写死的 |
+| `VideoCamera` | 预录合成测试视频 | 真实像素进闭环的通路（§5） | 飞机运动对画面的影响；真实光照 |
+| `PoseCamera`（world） | 飞机位姿经针孔投影 | **闭环符号与收敛**：误差随指令变化、冻结位姿不收敛 | 真实相机/光照/畸变；穿环精度（见上表） |
+
+数字由入库日志绑定：`tests/test_sim_camera.py`（投影解析、方向符号、冻结不收敛）、
+`tests/test_analyze_world_camera.py`（穿越偏差插值）、`tests/test_world_camera_logs.py`
+（本节所有数字钉在两份入库 tlog 上）。MockCamera 5 次冷启动复测仍 5/5（43.07–43.15 s），
+轴映射修复没有副作用。

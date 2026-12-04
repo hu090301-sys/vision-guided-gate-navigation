@@ -126,10 +126,17 @@ class VisualServoController:
             return (0.0, 0.0, 0.0, 0.0)
 
         # --- 正常闭环 ---
-        vx = self.pid_x.compute(ex, dt) + forward
-        vy = -self.pid_y.compute(ey, dt)  # 图像 y 向下，取反
-        vz = self.pid_z.compute(alt_error, dt)
-        vyaw = self.pid_yaw.compute(ex, dt)
+        # 轴映射（2026-12-04 由 world 相机 SITL 实测纠正，见 ADR-11）：
+        # 相机光轴沿机体 +x，图像 +u 对应机体右(+y)、+v 对应机体下(+z)。
+        # 因此 ex（环偏右）必须驱动 vy，ey（环偏下）必须驱动 vz。
+        # 旧映射把 ex 接到 vx/vyaw、ey 接到 vy，导致 ey 没有消除通道：
+        # world 相机下对准阶段 20 s 超时才离开，且从未真正穿过环。
+        # 前向速度用常量前馈（由 phase 决定），不再由 ex 兼任。
+        vx = forward
+        vy = self.pid_x.compute(ex, dt)   # 横向像素误差 → 机体右向
+        vz = self.pid_z.compute(ey, dt)   # 纵向像素误差 → 机体向下
+        # 对准靠平移完成；vyaw 由 ex 驱动会在接近时把光轴甩偏，故停用。
+        vyaw = 0.0
 
         vx = max(-c.max_vel_xy, min(c.max_vel_xy, vx))
         vy = max(-c.max_vel_xy, min(c.max_vel_xy, vy))

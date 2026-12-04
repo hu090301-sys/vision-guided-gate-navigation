@@ -1,19 +1,43 @@
 """
 camera_factory.py —— 相机工厂
 
-按 vision.camera.mode 分发：mock / video / usb / csi / auto / orbbec；
+按 vision.camera.mode 分发：mock / video / world / usb / csi / auto / orbbec；
 其他模式抛 ValueError。
+
+world 模式需要注入位姿源（pose_provider），由 main.py 从 SitlController 取得。
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from .camera import Camera, MockCamera, VideoCamera
 from .camera_real import OrbbecCamera, OrbbecConfig, RealCamera, RealCameraConfig
+from .sim_camera import PoseCamera, RingWorld
 
 
-def create_camera(mode: str, cfg: dict | None = None) -> Camera:
+def create_camera(mode: str, cfg: dict | None = None,
+                  pose_provider: Callable | None = None) -> Camera:
     """按 mode 创建相机实例。cfg 为 vision.camera 一节配置。"""
     cfg = cfg or {}
+    if mode == "world":
+        if pose_provider is None:
+            raise ValueError(
+                "world camera requires a pose_provider (flight controller pose)")
+        world = cfg.get("world", {})
+        center = world.get("ring_center_xyz", (3.0, 1.0, -1.0))
+        return PoseCamera(
+            pose_provider=pose_provider,
+            width=int(cfg.get("width", 640)),
+            height=int(cfg.get("height", 480)),
+            fx=float(world.get("fx", 554.0)),
+            fy=float(world.get("fy", 554.0)),
+            ring=RingWorld(
+                center_xyz=tuple(float(v) for v in center),
+                radius_m=float(world.get("ring_radius_m", 0.5)),
+                tube_m=float(world.get("ring_tube_m", 0.04)),
+            ),
+        )
     if mode == "mock":
         return MockCamera(
             width=int(cfg.get("width", 640)),

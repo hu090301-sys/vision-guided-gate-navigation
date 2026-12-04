@@ -14,6 +14,7 @@ tests/gate_test.jpg
 !docs/sitl/*.bin
 # main.py 的默认 tlog 输出是运行临时产物；入库的是带日期的快照，不是这个滚动文件
 docs/sitl/sitl.tlog
+docs/sitl/sitl_world_camera.tlog
 .DS_Store
 Thumbs.db
 

@@ -38,7 +38,7 @@
 ## 2. 数据流（一次完整闭环，主栈）
 
 ```
-相机（MockCamera / USB / CSI / Orbbec）→ 640×480 BGR 帧
+相机（MockCamera / VideoCamera / PoseCamera(world) / USB / CSI / Orbbec）→ 640×480 BGR 帧
    │
    ▼
 [感知] vision/ring_detector
@@ -81,10 +81,16 @@
 
 | 通道 | 误差输入 | 输出 | 说明 |
 | :--- | :--- | :--- | :--- |
-| `pid_x` | 环心的水平像素误差 `ex` | vx（前向速度） | 叠加阶段前馈：`align` 用 `align_forward_vel`，`pass` 用 `pass_forward_vel` |
-| `pid_y` | 环心的垂直像素误差 `ey` | vy（右向速度） | 图像 y 向下，输出取反 |
-| `pid_z` | 高度误差 `alt_error` | vz（垂直速度） | 仅在搜索阶段盲飞时生效 |
-| `pid_yaw` | 水平像素误差 `ex` | yaw_rate（偏航角速度） | 搜索时状态机直接给固定 0.3 rad/s 扫描 |
+| `pid_x` | 环心的水平像素误差 `ex` | vy（机体右向速度） | 相机光轴沿机体 +x，图像 +u 即机体右；2026-12-04 由 world 相机实测纠正（ADR-11） |
+| `pid_z` | 环心的垂直像素误差 `ey` | vz（机体下向速度） | 图像 +v 即机体下；对准阶段纠正纵向误差。搜索盲飞时同一 PID 吃 `alt_error` |
+| — | 无 | vx（前向速度） | 常量前馈：`align` 用 `align_forward_vel`，`pass` 用 `pass_forward_vel`；不再由 `ex` 兼任 |
+| `pid_yaw` | —（对准阶段停用时为 0） | yaw_rate（偏航角速度） | 搜索时状态机直接给固定 0.3 rad/s 扫描；对准靠平移完成，不再由 `ex` 驱动偏航 |
+
+**轴映射的由来**：相机光轴沿机体 +x，图像 +u 对应机体右（+y）、+v 对应机体下（+z，NED）。
+因此 `ex > 0`（环在画面右侧）必须让机体右移（vy>0），`ey > 0`（环在画面下方）必须让
+机体下移（vz>0）。旧映射把 `ex→vx/vyaw`、`ey→vy`，使纵向误差没有消除通道；
+world 相机实测中对准走满 20 s 超时、飞机从环侧 1.866 m 掠过。详见
+[`docs/results.md` §9](results.md) 与 ADR-11。
 
 无视觉时按阶段分支：
 - `phase='pass'`：下发放前馈的前飞速度（穿环不依赖视觉）；
@@ -175,7 +181,7 @@ MAVLink 层配套：连接 10 s 超时、指令 ACK 5 s 超时、遥测快照读
 
 | 维度 | 可选实现 | 用途 |
 | :--- | :--- | :--- |
-| 相机 | `MockCamera` / `RealCamera`(USB、CSI) / `OrbbecCamera` | 前者零硬件自检，后两者真机 |
+| 相机 | `MockCamera` / `VideoCamera` / `PoseCamera`(world) / `RealCamera`(USB、CSI) / `OrbbecCamera` | 前两者按脚本/视频走帧；`PoseCamera` 按飞机位姿渲染（仿真闭环验证）；后两者真机 |
 | 控制器 | `MavlinkController`(Mock) / `SitlController`(SITL 与真机串口) | 同一套任务机可分别对接 Mock、仿真器、真机 |
 
 同一套任务机与控制代码能在三种目标上运行，是单元测试可以脱离硬件覆盖任务逻辑的前提。

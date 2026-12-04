@@ -1,0 +1,102 @@
+{
+  "trials": 5,
+  "successes": 5,
+  "success_rate": 1.0,
+  "results": [
+    {
+      "exit_code": 0,
+      "final_state": "FINISH",
+      "steps": 439,
+      "duration_s": 42.17,
+      "state_path": [
+        "CONNECT",
+        "SET_GUIDED",
+        "ARM",
+        "TAKEOFF",
+        "SEARCH_RING",
+        "ALIGN_RING",
+        "PASS_RING",
+        "LAND",
+        "FINISH"
+      ],
+      "success": true,
+      "trial": 1
+    },
+    {
+      "exit_code": 0,
+      "final_state": "FINISH",
+      "steps": 462,
+      "duration_s": 43.07,
+      "state_path": [
+        "CONNECT",
+        "SET_GUIDED",
+        "ARM",
+        "TAKEOFF",
+        "SEARCH_RING",
+        "ALIGN_RING",
+        "PASS_RING",
+        "LAND",
+        "FINISH"
+      ],
+      "success": true,
+      "trial": 2
+    },
+    {
+      "exit_code": 0,
+      "final_state": "FINISH",
+      "steps": 464,
+      "duration_s": 43.11,
+      "state_path": [
+        "CONNECT",
+        "SET_GUIDED",
+        "ARM",
+        "TAKEOFF",
+        "SEARCH_RING",
+        "ALIGN_RING",
+        "PASS_RING",
+        "LAND",
+        "FINISH"
+      ],
+      "success": true,
+      "trial": 3
+    },
+    {
+      "exit_code": 0,
+      "final_state": "FINISH",
+      "steps": 449,
+      "duration_s": 42.11,
+      "state_path": [
+        "CONNECT",
+        "SET_GUIDED",
+        "ARM",
+        "TAKEOFF",
+        "SEARCH_RING",
+        "ALIGN_RING",
+        "PASS_RING",
+        "LAND",
+        "FINISH"
+      ],
+      "success": true,
+      "trial": 4
+    },
+    {
+      "exit_code": 0,
+      "final_state": "FINISH",
+      "steps": 464,
+      "duration_s": 43.12,
+      "state_path": [
+        "CONNECT",
+        "SET_GUIDED",
+        "ARM",
+        "TAKEOFF",
+        "SEARCH_RING",
+        "ALIGN_RING",
+        "PASS_RING",
+        "LAND",
+        "FINISH"
+      ],
+      "success": true,
+      "trial": 5
+    }
+  ]
+}

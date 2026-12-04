@@ -16,6 +16,10 @@ mavlink:
   target_system: 1
   target_component: 1
   telemetry_log_path: "docs/sitl/sitl.tlog"  # 留空/删除则不写 tlog 遥测日志
+  # GCS 心跳频率：默认 0 = 不发（历史行为，FS_GCS_ENABLE 配了但不触发）。
+  # >0（建议 1 Hz）时飞控才具备触发地面站失联保护的前提；真机开启前
+  # 必须确认返航点与场地，因为上位机卡死 >5 s 会触发 RTL。见 docs/results.md §8、ADR-13。
+  send_heartbeat_hz: 0.0
 
 mission:
   takeoff_alt_m: 1.5

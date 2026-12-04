@@ -1,0 +1,74 @@
+# SITL + world 相机：环按飞机实际位姿渲染，检验视觉伺服闭环
+# 除 vision.camera.mode 与 world 段外，与 config.yaml / sitl_video.yaml 一致。
+app:
+  mode: demo
+  log_level: INFO
+
+safety:
+  simulation_mode: true
+  allow_real_arm: false
+  allow_real_takeoff: false
+
+mavlink:
+  mode: mock
+  connection_string: "udp:127.0.0.1:14550"
+  system_id: 255
+  component_id: 190
+  target_system: 1
+  target_component: 1
+  telemetry_log_path: "docs/sitl/sitl_world_camera.tlog"
+
+mission:
+  takeoff_alt_m: 1.5
+  search_timeout_s: 15.0
+  align_tolerance_px: 30
+  # 环在 3 m 外，PASS_RING 以 1 m/s 前飞，必须留够 ≥3 s 才能到达环平面。
+  # 这里给 5 s（留 2 s 余量）；不是调 PID 增益或检测阈值。
+  pass_duration_s: 5.0
+  land_timeout_s: 20.0
+
+# 对准阶段悬停：先把环拉进画面中心，PASS_RING 阶段再按 pass_forward_vel 前飞穿环。
+# 不加这一节时 align_forward_vel 默认 0.3 m/s，会在对准完成前就冲到环平面。
+servo:
+  align_forward_vel: 0.0
+
+demo:
+  takeoff_alt_m: 1.5
+  takeoff_speed: 0.8
+  land_speed: 0.6
+  drone_xy_speed: 40.0
+  ring_walk_speed: 8.0
+  ring_walk_range: 160.0
+  align_tolerance_px: 22
+  search_retry_max: 3
+  search_timeout_s: 4.0
+  align_timeout_s: 10.0
+  pass_duration_s: 1.8
+  ring_radius: 90
+  ring_thickness: 18
+  ring_appear_delay: 2.0
+
+vision:
+  camera:
+    mode: world
+    width: 640
+    height: 480
+    # 环心世界系（NED）坐标：前方 3 m、右侧 1 m、z=−1.0（比相机低 0.5 m）
+    # 半径 0.5 m、管径 0.04 m（原 Gazebo 场景里的环尺寸，场景文件已按 ADR-12 删除）
+    world:
+      fx: 554.0
+      fy: 554.0
+      ring_center_xyz: [3.0, 1.0, -1.0]
+      ring_radius_m: 0.5
+      ring_tube_m: 0.04
+  red_ring:
+    h1_low: 0
+    h1_high: 10
+    h2_low: 160
+    h2_high: 179
+    s_low: 80
+    v_low: 80
+    min_radius_px: 10
+    max_radius_px: 400
+    min_circularity: 0.65
+    morph_kernel: 5

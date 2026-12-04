@@ -1,0 +1,80 @@
+# 无人机自主穿环 —— 全局配置（Raspberry Pi 5）
+app:
+  mode: demo                # demo / sitl / real
+  log_level: INFO
+
+safety:
+  simulation_mode: true     # 可留空由 app.mode 推断
+  allow_real_arm: false
+  allow_real_takeoff: false
+
+mavlink:
+  mode: mock                # mock / sitl
+  connection_string: "udp:127.0.0.1:14550"   # real 时改为 serial:/dev/ttyACM0
+  system_id: 255
+  component_id: 190
+  target_system: 1
+  target_component: 1
+  telemetry_log_path: "docs/sitl/sitl.tlog"  # 留空/删除则不写 tlog 遥测日志
+  # 队列 05：开 1 Hz GCS 心跳，让 FS_GCS_ENABLE 保护有触发前提
+  send_heartbeat_hz: 1.0
+
+mission:
+  takeoff_alt_m: 1.5
+  search_timeout_s: 15.0
+  align_tolerance_px: 30
+  pass_duration_s: 2.0
+  land_timeout_s: 20.0
+  # 以下只在 main.py --sitl（SitlMission）里生效，留空即用默认值：
+  #   connect_timeout_s: 30.0     # 建链超时，到点转 ABORT
+  #   set_guided_timeout_s: 15.0   # 切 GUIDED 超时
+  #   arm_timeout_s: 60.0          # 解锁超时；冷启动后被拒十几秒属正常，别调太小
+  #   takeoff_timeout_s: 25.0     # 起飞后高度迟迟不到位
+  #   align_consecutive_frames: 5
+  #   blind_pass_on_lost_target    # 不要在这里写死：main.py 按 safety.simulation_mode 填，
+  #                                #   仿真=True（丢目标仍盲飞），真机=False（丢目标即 ABORT）
+
+demo:
+  takeoff_alt_m: 1.5
+  takeoff_speed: 0.8
+  land_speed: 0.6
+  drone_xy_speed: 40.0
+  ring_walk_speed: 8.0
+  ring_walk_range: 160.0
+  align_tolerance_px: 22
+  search_retry_max: 3
+  search_timeout_s: 4.0
+  align_timeout_s: 10.0
+  pass_duration_s: 1.8
+  ring_radius: 90
+  ring_thickness: 18
+  ring_appear_delay: 2.0
+
+vision:
+  camera:
+    mode: mock              # mock / video / usb / csi / auto / orbbec
+    path: ""                # video 模式必填：视频文件，如 data/test_gate.mp4
+    loop: true              # video 模式播完是否回绕
+    index: 0
+    width: 640
+    height: 480
+    fps: 30
+    orbbec:
+      device_id: ""
+      color_width: 640
+      color_height: 480
+      color_fps: 30
+      depth_width: 640
+      depth_height: 480
+      depth_fps: 30
+  red_ring:
+    h1_low: 0
+    h1_high: 10
+    h2_low: 160
+    h2_high: 179
+    s_low: 80
+    v_low: 80
+    min_radius_px: 10
+    max_radius_px: 400
+    min_circularity: 0.65
+    morph_kernel: 5

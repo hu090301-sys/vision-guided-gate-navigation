@@ -408,3 +408,74 @@ def test_telemetry_thread_survives_a_poll_error():
     finally:
         ctl.release()
     assert ctl._telemetry_thread is None
+
+
+# ---- GCS 心跳（队列 05）----
+
+class _HeartbeatMav(_FakeMav):
+    """记录 heartbeat_send 的调用参数。"""
+
+    def __init__(self):
+        super().__init__()
+        self.sent = []
+
+    def heartbeat_send(self, typ, autopilot, base_mode, custom_mode, status):
+        self.sent.append((typ, autopilot, base_mode, custom_mode, status))
+
+
+def test_heartbeat_disabled_by_default(tmp_path, monkeypatch):
+    """默认 0 Hz：一条不发，保持历史行为。"""
+    cfg = SitlConfig(telemetry_log_path=None)
+    ctl = SitlController(cfg)
+    master = _FakeMaster(heartbeat=object())
+    master.mav = _HeartbeatMav()
+    monkeypatch.setattr(mavutil, "mavlink_connection", lambda *a, **k: master)
+
+    assert ctl.connect() is True
+    ctl.release()
+    assert master.mav.sent == []
+
+
+def test_heartbeat_sent_periodically_when_enabled(tmp_path, monkeypatch):
+    """开启后按间隔发 GCS 心跳；release 后线程回收、不再发。"""
+    cfg = SitlConfig(telemetry_log_path=None, send_heartbeat_hz=20.0)
+    ctl = SitlController(cfg)
+    master = _FakeMaster(heartbeat=object())
+    master.mav = _HeartbeatMav()
+    monkeypatch.setattr(mavutil, "mavlink_connection", lambda *a, **k: master)
+
+    assert ctl.connect() is True
+    # 20 Hz → 50 ms 间隔；给 300 ms 应能攒到若干条
+    deadline = time.monotonic() + 0.3
+    while len(master.mav.sent) < 3 and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert len(master.mav.sent) >= 3, "应按配置周期发送"
+    typ, autopilot, _, _, status = master.mav.sent[0]
+    assert typ == mavutil.mavlink.MAV_TYPE_GCS
+    assert autopilot == mavutil.mavlink.MAV_AUTOPILOT_INVALID
+    assert status == mavutil.mavlink.MAV_STATE_ACTIVE
+
+    ctl.release()
+    assert ctl._heartbeat_thread is None
+    count_at_release = len(master.mav.sent)
+    time.sleep(0.15)
+    assert len(master.mav.sent) == count_at_release, "release 后不得继续发"
+
+
+def test_heartbeat_thread_dies_with_send_error_without_breaking_link(tmp_path, monkeypatch):
+    """发送异常只告警一次，不能把控制链路带死。"""
+    cfg = SitlConfig(telemetry_log_path=None, send_heartbeat_hz=10.0)
+    ctl = SitlController(cfg)
+    master = _FakeMaster(heartbeat=object())
+
+    class _Broken(_HeartbeatMav):
+        def heartbeat_send(self, *args):
+            raise OSError("send failed")
+
+    master.mav = _Broken()
+    monkeypatch.setattr(mavutil, "mavlink_connection", lambda *a, **k: master)
+    assert ctl.connect() is True
+    time.sleep(0.2)
+    assert ctl.telemetry.connected is True, "心跳发送失败不应影响链路"
+    assert ctl._heartbeat_error_logged is True
+    ctl.release()

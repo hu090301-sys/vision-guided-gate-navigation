@@ -29,7 +29,7 @@
 | `FS_GCS_ENABLE` | 0（真机**未启用** GCS 失效保护） |
 | `ARMING_CHECK` | 464 |
 
-固件版本满足项目要求的不低于 Copter 4.6.0。真机 `FS_GCS_ENABLE=0` 与 [`README.zh-CN.md` 真机安全清单](../README.zh-CN.md) 建议的 `=1` 不一致，是真机调试待办项；本次未修改。
+固件版本满足项目要求的不低于 Copter 4.6.0。真机 `FS_GCS_ENABLE=0` 保持不变；[`README.zh-CN.md` 真机安全清单](../../README.zh-CN.md) 只有在返航点、场地与遥控器接管都确认后才建议开启，并需同时设置 `mavlink.send_heartbeat_hz: 1`。这是真机调试待办项，本次未修改。
 
 该飞控型号无 GPS 硬件，与[架构 §9](../architecture.md) 的"无 GPS 平台"设计目标一致——这也是横向定位尚未闭合、真机穿环未实现的原因。
 
