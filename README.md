@@ -19,6 +19,18 @@ A complete **cyber-physical system** — not a scripted demo — spanning four E
 - **Computer vision** — dual-window HSV segmentation (red spans the 0°/180° hue boundary) with contour/ellipse fitting (main stack); monocular PnP pose estimation with ambiguity resolution for GPS-denied navigation (early stack).
 - **Systems integration** — three-tier safety gating, heartbeat/ACK-based fail-safe, and a mock hardware layer that lets the whole mission run without a vehicle.
 
+### Main stack at a glance
+
+```mermaid
+flowchart TD
+    P["01 Perception<br/>dual-window HSV red ring + ellipse fit<br/>→ pixel error ex, ey"] --> D["02 Decision<br/>11-state mission<br/>search → align → pass → land / abort"]
+    D --> C["03 Control<br/>four-channel PID visual servoing<br/>→ vx, vy, vz, yaw_rate"]
+    C --> A["04 Actuation<br/>MAVLink GUIDED setpoints<br/>→ ArduPilot 400 Hz inner loop → motors"]
+    A -.->|"visual feedback: not yet measured in SITL (work queue 03)"| P
+```
+
+The dashed edge is the open item: both SITL camera sources render frames independently of aircraft motion, so vision feedback has not been validated as a closed loop. See [work queue 03](docs/work-queue/03-camera-that-sees-the-simulation.md).
+
 | Metric | Value |
 | :--- | :--- |
 | Test suite | 156 unit tests, all passing |

@@ -105,11 +105,31 @@ ArduPilot 原生控制律接收速度指令后完成姿态解算与电机混合�
 
 ## 5. 状态机：11 状态 SITL 任务（`mission/sitl_mission.py`）
 
+```mermaid
+stateDiagram-v2
+    [*] --> IDLE
+    IDLE --> CONNECT
+    CONNECT --> SET_GUIDED
+    SET_GUIDED --> ARM
+    ARM --> TAKEOFF
+    TAKEOFF --> SEARCH_RING
+    SEARCH_RING --> ALIGN_RING
+    ALIGN_RING --> PASS_RING
+    PASS_RING --> LAND
+    LAND --> FINISH
+    FINISH --> [*]
+
+    CONNECT --> ABORT
+    SET_GUIDED --> ABORT
+    ARM --> ABORT
+    TAKEOFF --> ABORT
+    SEARCH_RING --> ABORT
+    ALIGN_RING --> ABORT
+    LAND --> ABORT
+    ABORT --> [*]
 ```
-IDLE → CONNECT → SET_GUIDED → ARM → TAKEOFF → SEARCH_RING
-      → ALIGN_RING → PASS_RING → LAND → FINISH
-      任意阶段异常 / 安全栅栏触发 → ABORT
-```
+
+每个非终态都有到 `ABORT` 的边：异常、超时、链路丢失、安全栅栏触发都汇入同一终态，**状态机不会在任何阶段无限等待**。
 
 | 状态 | 行为 | 迁移条件 |
 | :--- | :--- | :--- |
