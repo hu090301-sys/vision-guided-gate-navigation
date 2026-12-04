@@ -62,7 +62,7 @@ its log (`tests/test_telemetry_tools.py`, `tests/test_analyze_gps_denied.py`,
 | :--- | :--- | :--- |
 | Flight controller | Copter **4.6.3 stable**, sysid 1, 1251 parameters, `FS_GCS_ENABLE=0` | Read-only MAVLink session over USB (COM9); [`docs/hardware/`](docs/hardware/README.md) |
 | Airframe | Assembled Kakute H7 quadrotor | Three photographs archived in [`docs/hardware/`](docs/hardware/README.md) |
-| MAVLink link | Connect, mode switch, arm, take-off, land, self-disarm | Live ArduPilot instance, one `COMMAND_ACK` per command |
+| MAVLink link | Connect, mode switch, arm, take-off, land, self-disarm | ArduPilot instance (SITL), one `COMMAND_ACK` per command |
 | Mission logic | 11-state path to `FINISH`, **5/5** cold starts, 426–445 steps | `main.py --sitl`; telemetry in [`docs/sitl/`](docs/sitl/README.md) |
 | Visual servoing | Pixel error → velocity sign; convergence from feedback alone | `world` camera (pose-driven pinhole projection), before/after runs |
 | Perception | 142/180 = 78.9% on the test-gate video, 1.2–1.9 ms/frame | `scripts/bench_perception.py`, 640×480 |
