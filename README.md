@@ -62,7 +62,7 @@ three fixed, three cold starts cross the ring plane 0.013–0.054 m from its cen
 | Languages | ~3,700 lines Python + ~665 lines C++ |
 
 ¹ measured on an x86-64 dev machine; Raspberry Pi 5 figures pending.
-² `python -m pytest tests/ --cov=. --cov-report=term` → `TOTAL ... 79%` (line-rate 0.7865 in `coverage.xml`); measured on Python 3.10. See [**Measured results**](docs/results.md).
+² `python -m pytest tests/ --cov=. --cov-report=term` → `TOTAL ... 79%` (line-rate 0.7865 in `coverage.xml`); measured on Python 3.10. See [measured results](docs/results.md).
 ³ `GPS1_TYPE=0` and everything else unchanged; 3/3 cold-start runs identical. See [`docs/results.md` §7](docs/results.md).
 
 **Further reading:** [Measured results](docs/results.md) · [System architecture](docs/architecture.md) · [Design decisions (ADR)](docs/design-decisions.md) · [Contributing](docs/contributing.md)

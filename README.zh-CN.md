@@ -55,7 +55,7 @@ flowchart TD
 | 语言 | ~3,700 行 Python + ~665 行 C++ |
 
 ¹ 开发机 x86-64 实测，树莓派 5 数值待补。
-² `python -m pytest tests/ --cov=. --cov-report=term` → `TOTAL ... 79%`（`coverage.xml` 中 line-rate 0.7865）；Python 3.10 实测。详见[**测量结果**](docs/results.md)。
+² `python -m pytest tests/ --cov=. --cov-report=term` → `TOTAL ... 79%`（`coverage.xml` 中 line-rate 0.7865）；Python 3.10 实测。详见[测量结果](docs/results.md)。
 ³ `GPS1_TYPE=0`、其余条件不变，3 次冷启动结果一致。见 [`docs/results.md` §7](docs/results.md)。
 
 **延伸阅读**：[测量结果](docs/results.md) · [系统架构](docs/architecture.md) · [设计决策 ADR](docs/design-decisions.md) · [贡献指南](docs/contributing.md)
