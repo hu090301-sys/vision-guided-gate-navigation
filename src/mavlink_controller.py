@@ -56,9 +56,15 @@ class MavlinkController:
         return True
 
     def land(self) -> bool:
+        """模拟飞控 NAV_LAND：落地后飞控自行判定 landed 并上锁。
+
+        真实 ArduPilot 在 LAND 模式下完成 land_complete 后会自己 disarm，
+        项目不需要（也不应该）再发 disarm。Mock 对齐这个行为。
+        """
         self.commands.append(("land",))
         self.telemetry.in_air = False
         self.telemetry.rel_alt_m = 0.0
+        self.telemetry.armed = False
         return True
 
     def disarm(self) -> bool:

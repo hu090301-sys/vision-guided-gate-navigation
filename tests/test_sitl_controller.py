@@ -238,6 +238,68 @@ def test_disarm_sends_zero_param():
     assert ctl.telemetry.armed is False
 
 
+def test_disarm_retries_on_rejected_ack_then_succeeds(monkeypatch):
+    """触地瞬间飞控未完成 land_complete 会回 ACK=4；重试后应能上锁成功。"""
+    sent = []
+    ctl = make_controller(None)
+    ctl._disarm_retry_interval = 0.0     # 测试里不真的 sleep
+    sleep_calls = []
+    monkeypatch.setattr("src.mavlink_sitl.time.sleep", lambda s: sleep_calls.append(s))
+
+    class _Recorder(_FakeMav):
+        def command_long_send(self, *args):
+            sent.append(args)
+            # 前两次拒绝（ACK=4），第三次接受
+            result = mavutil.mavlink.MAV_RESULT_FAILED if len(sent) < 3 else ACCEPTED
+            ctl._acks[ARM_DISARM] = (result, time.monotonic())
+
+    ctl._master.mav = _Recorder()
+    assert ctl.disarm() is True
+    assert len(sent) == 3, "前两次被拒，第三次成功"
+    assert len(sleep_calls) == 2, "两次重试各等一次"
+    assert ctl.telemetry.armed is False
+
+
+def test_disarm_retries_exhausted_returns_false(monkeypatch):
+    """飞控一直拒绝时，重试耗尽返回 False，交给任务层留痕。"""
+    sent = []
+    ctl = make_controller(None)
+    ctl._disarm_retry_count = 2
+    ctl._disarm_retry_interval = 0.0
+    monkeypatch.setattr("src.mavlink_sitl.time.sleep", lambda s: None)
+    ctl._telemetry.armed = True
+
+    class _Recorder(_FakeMav):
+        def command_long_send(self, *args):
+            sent.append(args)
+            ctl._acks[ARM_DISARM] = (mavutil.mavlink.MAV_RESULT_FAILED, time.monotonic())
+
+    ctl._master.mav = _Recorder()
+    assert ctl.disarm() is False
+    assert len(sent) == 3, "初始 1 次 + 2 次重试"
+    assert ctl.telemetry.armed is True, "没上锁成功就不能把 armed 改成 False"
+
+
+def test_disarm_retry_never_uses_force_magic(monkeypatch):
+    """重试必须始终用普通上锁；param2 不能是强制上锁的 magic 值 21196。"""
+    sent = []
+    ctl = make_controller(None)
+    ctl._disarm_retry_count = 2
+    ctl._disarm_retry_interval = 0.0
+    monkeypatch.setattr("src.mavlink_sitl.time.sleep", lambda s: None)
+
+    class _Recorder(_FakeMav):
+        def command_long_send(self, *args):
+            sent.append(args)
+            ctl._acks[ARM_DISARM] = (mavutil.mavlink.MAV_RESULT_FAILED, time.monotonic())
+
+    ctl._master.mav = _Recorder()
+    assert ctl.disarm() is False
+    for args in sent:
+        # 位置参数：sys, comp, cmd, confirmation, param1..7 → param2 是 args[5]
+        assert args[5] == 0.0, "param2=0，不得传 21196 强制上锁 magic"
+
+
 def test_arm_sends_one_param():
     sent = []
     ctl = make_controller(None)

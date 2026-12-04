@@ -41,32 +41,33 @@ python scripts/benchmark_vision.py --source camera --frames 300 --json pi5.json
 
 ## 2. 端到端 SITL 任务：单次运行遥测
 
-数据来源 [`sitl/`](sitl/README.md) 的 2026-12-03 运行，用
+数据来源 [`sitl/`](sitl/README.md) 的 2026-12-04 运行（加固后重跑），用
 [`scripts/analyze_telemetry.py`](../scripts/analyze_telemetry.py) 从 tlog 解出：
 
 ```bash
-python scripts/analyze_telemetry.py docs/sitl/2026-12-03_sitl_end_to_end.tlog \
-    --mission-log docs/sitl/2026-12-03_sitl_end_to_end.log --mission-log-utc-offset 8 \
+python scripts/analyze_telemetry.py docs/sitl/2026-12-04_sitl_end_to_end.tlog \
+    --mission-log docs/sitl/2026-12-04_sitl_end_to_end.log --mission-log-utc-offset 8 \
     --out docs/sitl/figures
 ```
 
 | 指标 | 数值 |
 | :--- | :--- |
 | 状态路径 | `CONNECT → SET_GUIDED → ARM → TAKEOFF → SEARCH_RING → ALIGN_RING → PASS_RING → LAND → FINISH` |
-| 遥测跨度（首帧 → 末帧） | 31.67 s（图上时间轴从任务首个事件起算，为 31.91 s） |
-| 链路报文 | 8872 条 |
-| 速度设定点 | 156 条 |
-| 解锁尝试 | 152 次（陀螺稳定期被拒后重试通过） |
-| 相对高度 | −0.006 → **1.557** → 0.098 m |
+| 遥测跨度（首帧 → 末帧） | 41.05 s（图上时间轴从任务首个事件起算，为 41.51 s） |
+| 链路报文 | 11391 条 |
+| 速度设定点 | 42 条 |
+| 解锁尝试 | 229 次（陀螺稳定期被拒后重试通过） |
+| 相对高度 | −0.008 → **1.548** → 0.021 m |
 | vx 设定 | 0 → **1.0 m/s**（穿环前馈） |
-| vy 设定 | 0.536 → **0**（对准收敛） |
+| vy 设定 | −0.01 → **0.536**（对准收敛） |
 
 ![altitude](sitl/figures/altitude.png)
 
 ![velocity](sitl/figures/velocity.png)
 
-速度图可直接读出三个阶段：**对准段** vx/vy 同时衰减（PID 收敛到环心）、
-**穿环段** vx 饱和在前馈 1.0 m/s、**降落段** vz 恒定 0.2 m/s 下降。
+速度图可读出两个阶段：**对准段** vx/vy 收敛到环心、**穿环段** vx 饱和在前馈 1.0 m/s。
+降落不再用速度设定点：进入 `LAND` 后下发一次 `NAV_LAND`（t=35.43 s），飞控接管下降，
+并在触地后自行上锁——tlog 的 HEARTBEAT 显示 `armed: True → False`，末态已解锁。
 
 ## 3. 端到端可靠性（重复试验）
 
@@ -78,19 +79,19 @@ python scripts/run_sitl_trials.py --trials 5 \
     --defaults <ardupilot>/Tools/autotest/default_params/copter.parm,simulation/gazebo_world/gate_sitl.parm
 ```
 
-**结果：5/5 = 100%**（2026-12-03，数据 [`sitl/trials.json`](sitl/trials.json)）
+**结果：5/5 = 100%**（2026-12-04，数据 [`sitl/trials.json`](sitl/trials.json)）
 
 | Trial | 末状态 | 步数 | 耗时 |
 | :---: | :--- | ---: | ---: |
-| 1 | `FINISH` | 489 | 42.11 s |
-| 2 | `FINISH` | 490 | 42.21 s |
-| 3 | `FINISH` | 489 | 42.62 s |
-| 4 | `FINISH` | 489 | 42.64 s |
-| 5 | `FINISH` | 488 | 42.08 s |
+| 1 | `FINISH` | 435 | 41.17 s |
+| 2 | `FINISH` | 435 | 41.13 s |
+| 3 | `FINISH` | 435 | 41.14 s |
+| 4 | `FINISH` | 435 | 41.13 s |
+| 5 | `FINISH` | 434 | 41.12 s |
 
 每次都是冷启动 SITL + 清 eeprom，所以**包含**"陀螺稳定期解锁被拒 → 重试通过"这段
-真实行为（单次遥测里可见 152 次 `ARM_DISARM` 尝试），不是热启动刷出来的高成功率。
-耗时为 `main.py --sitl` 子进程全程墙钟，含连接与解锁等待，故长于 §2 的 31.7 s
+真实行为（单次遥测里可见 229 次 `ARM_DISARM` 尝试），不是热启动刷出来的高成功率。
+耗时为 `main.py --sitl` 子进程全程墙钟，含连接与解锁等待，与 §2 的 41.1 s 同量级
 （§2 只算遥测首帧到末帧）。
 
 **这个数字说明什么**：任务机 + MAVLink 控制链路在冷启动条件下是可重复的。
@@ -102,8 +103,8 @@ python scripts/run_sitl_trials.py --trials 5 \
 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest tests/ -q
 ```
 
-**156 个用例**：无摄像头环境下 156 passed；本机存在真实 `/dev/video*` 时
-3 个「无硬件」用例按前提跳过（153 passed + 3 skipped）。CI 覆盖 3 个 Python 版本 + ruff + 覆盖率。
+**158 个用例**：无摄像头环境下 158 passed；本机存在真实 `/dev/video*` 时
+3 个「无硬件」用例按前提跳过（155 passed + 3 skipped）。CI 覆盖 3 个 Python 版本 + ruff + 覆盖率。
 
 覆盖率按 CI 同款命令测（Python 3.10，x86-64 开发机）：
 
@@ -111,7 +112,7 @@ PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest tests/ -q
 python -m pytest tests/ --cov=. --cov-report=term --cov-report=xml
 ```
 
-`TOTAL 1187 行 / 262 未覆盖 → 78%`（`coverage.xml` 的 `line-rate` = 0.7793）。
+`TOTAL 1193 行 / 272 未覆盖 → 77%`（`coverage.xml` 的 `line-rate` = 0.772）。
 分母含早期栈与硬件粘合层等未做单元覆盖的模块，不是只算主栈的覆盖率。
 
 ## 5. 测量抓到的真缺陷：测试素材与检测器颜色脱节
@@ -161,15 +162,16 @@ python main.py --sitl
 
 **同一条链路、只换素材颜色**的前后对比（均冷启动 SITL + 视频源）：
 
-| 阶段 | 橙色素材（检不出） | 红色素材（检得出） |
+| 阶段 | 橙色素材（检不出）¹ | 红色素材（检得出）² |
 | :--- | ---: | ---: |
 | `SEARCH_RING` | 30.03 s（跑满超时） | **0.09 s** |
 | `ALIGN_RING` | 20.06 s（跑满超时） | **0.35 s** |
-| 全程 | 95 s | **27.4 s** |
+| 全程 | 95 s | **42.05 s** |
 | 末状态 | `FINISH` | `FINISH` |
 
-遥测：[`sitl/2026-12-03_sitl_real_perception.tlog`](sitl/2026-12-03_sitl_real_perception.tlog)
-（27.45 s / 150 条速度设定点 / 高度 −0.006 → 1.551 → 0.081 m）。
+¹ 橙色列为 2026-12-03 的单次观测，未在加固后重跑（生成脚本未暴露颜色选项）。
+² 红色列为本轮加固后重跑，遥测：[`sitl/2026-12-04_sitl_real_perception.tlog`](sitl/2026-12-04_sitl_real_perception.tlog)
+（41.05 s 遥测跨度 / 42.05 s 时间轴 / 35 条速度设定点 / 高度 −0.008 → 1.559 → 0.04 m）。
 
 对比里还有个附带结论：橙色那次虽然一帧没检出，状态机仍靠超时兜底走完全程到 `FINISH`——
 **感知失效时的降级路径是有效的**，不会卡死。
@@ -177,8 +179,6 @@ python main.py --sitl
 ## 6. 这些数字不说明什么
 
 - **不是**实物自主穿环结果。所有 SITL 运行都跑在仿真飞控上。
-- §2/§3 的运行**早于**后续的加固改动（阶段超时、触地上锁、断链中止）。这些路径目前由单元测试覆盖，
-  对 SITL 重跑之前，本页数字不代表当前代码的飞行收尾行为。
 - §2/§3 用的是 MockCamera（合成红环），验证的是任务机与控制链路；
   §5 的"真实感知进闭环"用的是**合成测试视频**，比 MockCamera 强一档，
   但仍不是真实相机在真实场地的图像。

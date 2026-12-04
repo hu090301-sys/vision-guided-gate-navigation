@@ -6,8 +6,10 @@
 
 `simulation/gazebo_world/gate_sitl.parm` 是 SITL 的参数覆盖文件，里面有两行**在当前固件下没有生效**。
 
-证据来自入库的那次运行的飞控日志（`2026-12-03_sitl_end_to_end.bin`，ArduPilot DataFlash 格式，
-`01` 完成后该文件会被替换，旧版本可用 `git show def0e37:docs/sitl/2026-12-03_sitl_end_to_end.bin > old.bin` 取回）。
+证据来自任务创建时入库的飞控日志（`2026-12-03_sitl_end_to_end.bin`，ArduPilot DataFlash 格式）。
+`01` 已于 2026-12-04 完成，该文件已被 `2026-12-04_sitl_end_to_end.bin` 替换；
+下表的数值是**当时那份旧日志**的实测结论（参数生效性与固件版本相关，不随重跑改变），
+旧文件仍可用 `git show def0e37:docs/sitl/2026-12-03_sitl_end_to_end.bin > old.bin` 取回。
 用 pymavlink 解析它的参数表（1397 条 `PARM` 记录）：
 
 | 参数 | 日志里的值 | 参数文件里写的 | 结论 |

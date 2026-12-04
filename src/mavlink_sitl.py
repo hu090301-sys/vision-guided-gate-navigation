@@ -8,6 +8,8 @@ mavlink_sitl.py —— SITL MAVLink 控制器
   _TELEMETRY_POLL_INTERVAL= 0.05 s   遥测轮询
   _HEARTBEAT_TIMEOUT      = 5.0 s    这么久没有 HEARTBEAT 视为链路丢失
   _CMD_ACK_TIMEOUT        = 5.0 s    等待 COMMAND_ACK
+  _DISARM_RETRY_COUNT     = 6        上锁被拒后的最多重试次数（普通上锁，不强制）
+  _DISARM_RETRY_INTERVAL  = 0.5 s    每次重试间隔，给飞控完成 land_complete 的时间
 
 线程安全：遥测由守护线程解析，所有快照读写用 threading.Lock 保护。
 失效保护：心跳超时或遥测线程退出都会把 `connected` 置假，任务机据此立即中止。
@@ -30,6 +32,11 @@ _SITL_CONNECT_TIMEOUT = 10.0
 _TELEMETRY_POLL_INTERVAL = 0.05
 _HEARTBEAT_TIMEOUT = 5.0   # 超过这么久没收到 HEARTBEAT，视为链路丢失
 _CMD_ACK_TIMEOUT = 5.0
+# 触地瞬间飞控可能还没完成 land_complete 判定，普通上锁会被安全check拒绝（ACK=4）。
+# 短时间重试给飞控收敛的时间；始终用普通上锁（param2=0），不跳过安全检查，
+# 避免在真机上把仍在空中的飞行器强制停电机。
+_DISARM_RETRY_COUNT = 6
+_DISARM_RETRY_INTERVAL = 0.5
 
 
 @dataclass
@@ -340,10 +347,25 @@ class SitlController:
             mavutil.mavlink.MAV_CMD_NAV_LAND, 0, 0, 0, 0, 0, 0, 0)
 
     def disarm(self) -> bool:
-        """上锁。朝安全方向的操作，不需要安全栅栏放行。"""
-        ok = self._send_command_long(
-            mavutil.mavlink.MAV_CMD_COMPONENT_ARM_DISARM, 0.0,
-            0, 0, 0, 0, 0, 0)
+        """上锁。朝安全方向的操作，不需要安全栅栏放行。
+
+        触地瞬间飞控常未完成 land_complete 判定，此时普通上锁会被安全检查
+        拒绝（COMMAND_ACK result=4）。短间隔重试给飞控收敛时间；始终用普通
+        上锁（param2=0），不传强制上锁 magic 值，避免真机上误停电机。
+        重试耗尽仍失败就返回 False，由任务层照旧留痕。
+        """
+        ok = False
+        # 用实例属性而非模块常量，测试可把间隔改成 0 避免真的 sleep。
+        count = getattr(self, "_disarm_retry_count", _DISARM_RETRY_COUNT)
+        interval = getattr(self, "_disarm_retry_interval", _DISARM_RETRY_INTERVAL)
+        for attempt in range(count + 1):
+            ok = self._send_command_long(
+                mavutil.mavlink.MAV_CMD_COMPONENT_ARM_DISARM, 0.0,
+                0, 0, 0, 0, 0, 0)
+            if ok:
+                break
+            if attempt < count:
+                time.sleep(interval)
         if ok:
             with self._lock:
                 self._telemetry.armed = False

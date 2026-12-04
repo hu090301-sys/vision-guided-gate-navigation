@@ -72,7 +72,7 @@
 - **背景**：真机炸机风险高、迭代慢。
 - **决策**：先用 ArduPilot SITL + Gazebo 做算法在环验证，再上真机。
 - **依据**：控制参数、状态机逻辑、坐标变换 bug 都能在仿真中暴露（反向飞 bug 就是仿真抓到的）。
-- **后果**：零炸机风险下迭代算法。SITL 链路已用起降、正方形航线脚本验证；2026-12-03 完成 `main.py --sitl` 对真实 SITL 实例的端到端运行并留下遥测日志（见 `docs/sitl/`）。
+- **后果**：零炸机风险下迭代算法。SITL 链路已用起降、正方形航线脚本验证；2026-12-04 完成 `main.py --sitl` 对真实 SITL 实例的端到端运行并留下遥测日志（见 `docs/sitl/`），5/5 冷启动试验全到 `FINISH`；加固后的收尾（飞控接管降落、触地自行上锁）已由 tlog 的 HEARTBEAT `armed: True → False` 证实。
 - **教训**：Mock 整车上的单测**测不到**真实链路上的接口与时序问题。这次端到端运行一次暴露 5 处单测全绿却跑不通的缺陷——
   1. `SitlController` 只有私有 `_set_mode`，任务机调的 `set_mode` 在 Mock 上存在、SITL 上没有；
   2. `command_long_send` 多传了 5 个参数，Mock 只记列表、真实发送立刻 TypeError；
@@ -81,3 +81,9 @@
   5. `request_data_stream_send` 调用写在不存在的对象上、异常又被 `except: pass` 吞掉，导致收不到 `GLOBAL_POSITION_INT`，高度恒为 0，而 TAKEOFF 当时没有超时——任务会无限挂死。
 
   对策：补「Mock 与 SITL 控制器接口同构」的契约测试；配置构造只取 dataclass 认识的键并加配置回归测试；外部遥测等待一律带超时。**异常不要静默吞掉。**
+
+- **背景**：加固时给落地加了显式 `disarm`，但重飞时飞控回 `COMMAND_ACK result=4`，飞机落地后仍解锁。
+- **决策**：`LAND` 阶段改为下发一次 `MAV_CMD_NAV_LAND` 后让出下降控制权，由飞控自行判定 land_complete 并上锁；项目不再手动下发下降速度设定点，也不再显式发 disarm。
+- **依据**：ArduPilot 的 `handle_command_component_arm_disarm` 对普通 disarm 走安全检查，未完成 land_complete 就拒绝；强制上锁（magic `param2=21196`）会跳过检查，空中误触发等于直接停电机。针对性 SITL 实验证明：只要停止下发速度指令，飞控在 LAND 模式下会自行上锁。
+- **后果**：tlog 里 `NAV_LAND`×1 + ACK=0、显式 disarm 0 次、HEARTBEAT `armed: True → False`，收尾真正闭环；5/5 试验步数稳定在 434–435。代价是着陆点精度不再由项目控制（SITL 中无影响）。`disarm()` 保留普通上锁重试作兜底，但已不是主路径。
+- **教训**：**不要用自己的速度设定点覆盖飞控的专用模式控制器**——你会连带屏蔽它的状态判定（这里是 land_complete）。遇到"上锁被拒"先查飞控为什么没认为自己落地，而不是加大重试或改用强制上锁。

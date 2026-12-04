@@ -4,19 +4,20 @@
 
 | 运行 | 感知源 | 遥测 |
 | :--- | :--- | :--- |
-| 2026-12-03 端到端验证 | MockCamera（合成红环） | `2026-12-03_sitl_end_to_end.*` |
-| 2026-12-03 真实感知进闭环 | `VideoCamera`（测试门视频） | `2026-12-03_sitl_real_perception.*` |
+| 2026-12-04 端到端验证（加固后重跑） | MockCamera（合成红环） | `2026-12-04_sitl_end_to_end.*` |
+| 2026-12-04 真实感知进闭环（加固后重跑） | `VideoCamera`（测试门视频） | `2026-12-04_sitl_real_perception.*` |
 
+本批日志在加固改动（阶段超时、断链中止、飞控接管降落）**之后**重跑得到，是当前代码的收尾行为证据。
 `trials.json` 是 5 次冷启动重复试验的结果（5/5 到 `FINISH`）；
 `figures/` 由 [`scripts/analyze_telemetry.py`](../../scripts/analyze_telemetry.py) 从 tlog 生成。
 
-## 2026-12-03：端到端验证运行
+## 2026-12-04：端到端验证运行
 
 | 文件 | 内容 |
 | :--- | :--- |
-| `2026-12-03_sitl_end_to_end.tlog` | MAVLink 双向链路日志（8872 条报文：飞控遥测 + 本端下行指令） |
-| `2026-12-03_sitl_end_to_end.bin` | ArduPilot DataFlash 机载日志（3.4 MB） |
-| `2026-12-03_sitl_end_to_end.log` | 任务机状态迁移文本日志 |
+| `2026-12-04_sitl_end_to_end.tlog` | MAVLink 双向链路日志（11391 条报文：飞控遥测 + 本端下行指令） |
+| `2026-12-04_sitl_end_to_end.bin` | ArduPilot DataFlash 机载日志（2.9 MB） |
+| `2026-12-04_sitl_end_to_end.log` | 任务机状态迁移文本日志 |
 
 ### 状态路径
 
@@ -25,20 +26,23 @@ IDLE → CONNECT → SET_GUIDED → ARM → TAKEOFF → SEARCH_RING
      → ALIGN_RING → PASS_RING → LAND → FINISH
 ```
 
-共 392 步、约 32 秒（其中 ARM 约 15 秒是陀螺稳定期，解锁被拒 151 次后通过）。
+共 444 步、约 41 秒（其中 ARM 约 26 秒是陀螺稳定期，解锁被拒 228 次后通过）。
+进入 `LAND` 后只下发一次 `NAV_LAND`，飞控接管下降并在触地后自行上锁；
+tlog 的 HEARTBEAT 显示 `armed: True → False`，末态已解锁——收尾闭环成立。
 
 ### 遥测摘要
 
 | 指标 | 数值 |
 | :--- | :--- |
-| 报文总数 | 8872 |
-| `COMMAND_LONG` | `DO_SET_MODE`×1、`ARM_DISARM`×152、`NAV_TAKEOFF`×1 |
-| `SET_POSITION_TARGET_LOCAL_NED` | 156 条速度设定点 |
-| `COMMAND_ACK` | 154 |
-| `GLOBAL_POSITION_INT` | 315 |
-| 相对高度剖面 | min −0.01 m → max 1.56 m → 末值 0.10 m |
+| 报文总数 | 11391 |
+| `COMMAND_LONG` | `DO_SET_MODE`×1、`ARM_DISARM`×228（解锁重试）、`NAV_TAKEOFF`×1、`NAV_LAND`×1 |
+| `SET_POSITION_TARGET_LOCAL_NED` | 42 条速度设定点 |
+| `COMMAND_ACK` | 232 |
+| `GLOBAL_POSITION_INT` | 409 |
+| 相对高度剖面 | min −0.008 m → max 1.548 m → 末值 0.021 m |
 
 起飞目标高度 1.5 m（`config.yaml` 的 `mission.takeoff_alt_m`），高度剖面与之吻合。
+降落阶段不再下发速度设定点，`vz` 全程为 0。
 
 ### 曲线与指标
 
@@ -82,8 +86,8 @@ python main.py --sitl
 
 本次运行验证的是**任务机、PID 视觉伺服、安全栅栏与 MAVLink 控制链路**在真实飞控上的闭合。
 
-- 相机用的是 MockCamera（合成红环），**不是**真实感知闭环；
+- 相机用的是 MockCamera（合成红环），**不是**真实感知闭环（真实感知见上表第二行）；
 - SITL 使用仿真 GPS 定位，而实机是「IMU + 气压计、无 GPS」，故本次**不能**外推无 GPS 定点性能；
 - 这**不是**实物自主穿环结果；
-- 这份记录早于后续的加固改动（阶段超时、触地上锁、断链中止）：那次运行结束时飞机落地但**未上锁**，
-  这正是后来补上的缺口。当前代码的收尾行为由单元测试覆盖，待对 SITL 重跑后替换本目录的日志。
+- 本批日志由本机现成的 ArduPilot SITL 二进制跑出，其版本为 **4.6.0-beta1**，
+  而非复现步骤里的 Copter-4.6.2 stable。收尾行为在本版本上已闭环；在 4.6.2 上未另行复跑。

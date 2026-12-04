@@ -6,8 +6,8 @@
     {
       "exit_code": 0,
       "final_state": "FINISH",
-      "steps": 489,
-      "duration_s": 42.11,
+      "steps": 435,
+      "duration_s": 41.17,
       "state_path": [
         "CONNECT",
         "SET_GUIDED",
@@ -25,8 +25,8 @@
     {
       "exit_code": 0,
       "final_state": "FINISH",
-      "steps": 490,
-      "duration_s": 42.21,
+      "steps": 435,
+      "duration_s": 41.13,
       "state_path": [
         "CONNECT",
         "SET_GUIDED",
@@ -44,8 +44,8 @@
     {
       "exit_code": 0,
       "final_state": "FINISH",
-      "steps": 489,
-      "duration_s": 42.62,
+      "steps": 435,
+      "duration_s": 41.14,
       "state_path": [
         "CONNECT",
         "SET_GUIDED",
@@ -63,8 +63,8 @@
     {
       "exit_code": 0,
       "final_state": "FINISH",
-      "steps": 489,
-      "duration_s": 42.64,
+      "steps": 435,
+      "duration_s": 41.13,
       "state_path": [
         "CONNECT",
         "SET_GUIDED",
@@ -82,8 +82,8 @@
     {
       "exit_code": 0,
       "final_state": "FINISH",
-      "steps": 488,
-      "duration_s": 42.08,
+      "steps": 434,
+      "duration_s": 41.12,
       "state_path": [
         "CONNECT",
         "SET_GUIDED",

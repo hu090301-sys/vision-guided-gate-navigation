@@ -209,38 +209,49 @@ def test_takeoff_timeout_aborts():
     assert "takeoff timeout" in m.abort_reason
 
 
-def test_landing_disarms_before_finish():
-    """触地后必须上锁：不能把一台已解锁的飞行器留在地面。"""
+def test_land_issues_nav_land_once_and_finishes_after_fc_disarms():
+    """交飞控 NAV_LAND 降落：只下一次指令，飞控自行上锁后才 FINISH。"""
     m, _, ctl = make_mission()
     jump(m, ctl, SitlMissionState.LAND)
-    ctl.telemetry.rel_alt_m = 0.0
+    ctl.telemetry.armed = True          # 还在空中、解锁
+    ctl.telemetry.rel_alt_m = 1.0
+    ctl.commands.clear()
+    # Mock 的 land() 同步把 armed 置假：同一帧下发 NAV_LAND 并观察到上锁 → FINISH
+    m.step()
+    assert ("land",) in ctl.commands
+    assert ctl.telemetry.armed is False
+    assert m.state == SitlMissionState.FINISH
+    assert ("disarm",) not in ctl.commands, "上锁由飞控完成，项目不再发 disarm"
+    # 已 FINISH，再 step 不会重复下发 land
     ctl.commands.clear()
     m.step()
-    assert m.state == SitlMissionState.FINISH
-    assert ("disarm",) in ctl.commands
-    assert ctl.telemetry.armed is False
-    # 触地那一步只发零速度，不能再下下降指令
-    assert ctl.velocity_history[-1] == (0.0, 0.0, 0.0, 0.0)
+    assert ("land",) not in ctl.commands, "NAV_LAND 只下发一次"
 
 
-def test_landing_in_air_descends_without_disarming():
+def test_land_does_not_issue_velocity_setpoints():
+    """LAND 阶段不得下发速度设定点：那会覆盖飞控的 land_complete 判定。"""
     m, _, ctl = make_mission()
     jump(m, ctl, SitlMissionState.LAND)
+    ctl.telemetry.armed = True
     ctl.telemetry.rel_alt_m = 0.8
     ctl.commands.clear()
+    ctl.velocity_history.clear()
+    ctl.land = lambda: ctl.commands.append(("land",)) or True   # 不让飞控上锁
     m.step()
     assert m.state == SitlMissionState.LAND
     assert ("disarm",) not in ctl.commands
-    assert ctl.velocity_history[-1][2] > 0, "机体 NED 下正 vz 即下降"
+    assert ctl.velocity_history == [], "让出下降控制权，不发任何速度设定点"
 
 
-def test_land_timeout_while_airborne_aborts_and_issues_land():
-    """降落超时还在空中，不能报 FINISH 后关闭链路把飞机留在空中。"""
+def test_land_timeout_while_still_armed_aborts_and_reissues_land():
+    """降落超时仍解锁，不能报 FINISH 关链路；转 ABORT 并再下一道降落。"""
     m, clk, ctl = make_mission()
     jump(m, ctl, SitlMissionState.LAND)
+    ctl.telemetry.armed = True          # 飞控没上锁
     ctl.telemetry.rel_alt_m = 0.8
     clk.advance(1.0)
     ctl.commands.clear()
+    ctl.land = lambda: ctl.commands.append(("land",)) or True   # 不模拟上锁
     m.step()
     assert m.state == SitlMissionState.ABORT
     assert "land timeout" in m.abort_reason
@@ -248,26 +259,18 @@ def test_land_timeout_while_airborne_aborts_and_issues_land():
     assert ("disarm",) not in ctl.commands
 
 
-def test_disarm_failure_still_finishes_and_is_recorded():
-    """上锁指令没被确认时任务照样结束，但日志里要留痕。"""
+def test_land_command_exception_does_not_abort():
+    """NAV_LAND 下发异常不能立刻 ABORT；超时后会兜底。"""
     m, _, ctl = make_mission()
     messages = []
     m.log = type("L", (), {"info": lambda self, fmt, *a: messages.append(fmt % a)})()
     jump(m, ctl, SitlMissionState.LAND)
-    ctl.telemetry.rel_alt_m = 0.0
-    ctl.disarm = lambda: False
+    ctl.telemetry.armed = True
+    ctl.telemetry.rel_alt_m = 1.0
+    ctl.land = lambda: (_ for _ in ()).throw(RuntimeError("link down"))
     m.step()
-    assert m.state == SitlMissionState.FINISH
-    assert any("disarm not acknowledged" in s for s in messages)
-
-
-def test_disarm_exception_does_not_abort_mission():
-    m, _, ctl = make_mission()
-    jump(m, ctl, SitlMissionState.LAND)
-    ctl.telemetry.rel_alt_m = 0.0
-    ctl.disarm = lambda: (_ for _ in ()).throw(RuntimeError("link down"))
-    m.step()
-    assert m.state == SitlMissionState.FINISH
+    assert m.state == SitlMissionState.LAND
+    assert any("land command exception" in s for s in messages)
 
 
 # ---- 丢目标后盲飞只限仿真 ----

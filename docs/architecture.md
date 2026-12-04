@@ -140,14 +140,14 @@ stateDiagram-v2
 | SEARCH_RING | 检测环；未检出则以 0.3 rad/s 偏航扫描并保持高度 | 检出 → ALIGN_RING；重试次数用尽 → 仿真下 ALIGN_RING，真机下 ABORT |
 | ALIGN_RING | 像素误差 → PID → 速度指令 | 连续 `align_consecutive_frames` 帧误差在容差内 → PASS_RING；对准中丢目标且超时 → 仿真下 PASS_RING，真机下 ABORT |
 | PASS_RING | 盲飞前馈前飞 | 持续 `pass_duration_s` → LAND |
-| LAND | 以 0.2 m/s 下降 | 相对高度 < 0.1 m → 停设定点、上锁 → FINISH；`land_timeout_s` 超时仍在空中 → ABORT 并下发自主降落 |
+| LAND | 下发一次 `NAV_LAND`，由飞控接管下降 | 飞控自行上锁（HEARTBEAT `armed=False`）→ FINISH；`land_timeout_s` 超时仍解锁 → ABORT 并再下一道降落 |
 | FINISH / ABORT | 终态。ABORT 时进程以非零码退出 | — |
 
 **超时兜底**：每个非终态阶段都有超时，状态机不会在任何阶段无限等待；超时后的迁移方向（继续推进或中止）由 `SitlMissionParams` 决定。冷启动 SITL 时解锁被拒十几秒（陀螺/EKF 稳定期）是正常现象，所以 `arm_timeout_s` 默认给到 60 s；但预检不过时它永远不会成功，到点就中止。
 
 **丢目标后的去向由安全模式决定**（`blind_pass_on_lost_target`，`main.py` 用 `SafetyConfig.simulation_mode` 填）：仿真里没看到环也照样走完"对准超时 → 前馈前飞 → 降落"，用来观察感知失效后的降级路径；真机上没看到环还往前飞 `pass_duration_s`，就是闭着眼撞上去，所以直接 ABORT。
 
-**着陆必须上锁**：LAND 判定触地后先发零速度设定点、再发 `COMPONENT_ARM_DISARM`，然后才进 FINISH。上锁指令没被确认时任务照样结束，但日志里留一行告警——电机可能还在转。
+**着陆必须上锁，但交给飞控完成**：LAND 首帧下发一次 `MAV_CMD_NAV_LAND` 后不再下发速度设定点——手动速度指令会覆盖飞控的 LAND 控制器，使它无法进入 land_complete、进而拒绝显式 disarm（实测 `ACK=4`）。改为让出控制权后，飞控触地自行上锁，任务机从 HEARTBEAT 观察到 `armed=False` 才进 FINISH；`land_timeout_s` 超时仍解锁则转 ABORT。`disarm()` 保留普通上锁重试（不跳过安全检查）作兜底，但不是主路径。
 
 **链路丢失**：飞行途中 `connected` 变假（心跳超时或遥测线程退出，见 §6），当步即转 ABORT 并下发自主降落，不等当前阶段的超时。
 

@@ -82,6 +82,7 @@ class SitlMission:
         self._search_retries = 0
         self._align_streak = 0
         self._takeoff_cmd_sent = False
+        self._land_cmd_sent = False
         self._abort_reason = ""
         self.path: list[str] = []
 
@@ -193,30 +194,46 @@ class SitlMission:
         return self.state
 
     def _do_land(self) -> None:
-        """匀速下降；触地后停设定点并上锁，再算 FINISH。
+        """交给飞控的 NAV_LAND 降落，飞控判定 landed 后自行上锁，再算 FINISH。
 
         两条不能省的收尾：
         - 触地必须上锁。否则任务结束时飞机留在地面、电机已解锁、还在 GUIDED，
           链路一断就是个没人管的已解锁飞行器。
         - 降落超时仍在空中，不能报 FINISH。那等于宣布任务成功、关闭链路，
-          把一架悬停中的飞机留在空中。这种情况转 ABORT 并下发自主降落。
+          把一架悬停中的飞机留在空中。这种情况转 ABORT 并再下发一次自主降落。
+
+        为什么不再用 send_velocity_body 手动下降：手动速度设定点会覆盖飞控自己的
+        LAND 控制器，飞控收不到"已落地"的输入，就不会进入 land_complete，
+        我们发的 disarm 会被安全检查拒绝（ACK=4），飞机落地后仍解锁。
+        实测（SITL）把下降交给 MAV_CMD_NAV_LAND 后，飞控自行上锁，armed=False。
         """
         p = self.params
-        alt = self.controller.telemetry.rel_alt_m
-        on_ground = alt < 0.1
-        if on_ground or self._elapsed() > p.land_timeout_s:
+        tele = self.controller.telemetry
+
+        # 进入 LAND 的第一帧下发一次 NAV_LAND，之后不再干预下降。
+        if not self._land_cmd_sent:
+            try:
+                self.controller.land()
+            except Exception as exc:
+                self._log(f"land command exception: {exc}")
+            self._land_cmd_sent = True
+
+        if not tele.armed:
+            # 飞控已完成 land_complete 并自行上锁
             self.controller.send_velocity_body(0, 0, 0, 0)
-            if on_ground:
-                self._disarm()
-                self._transition(SitlMissionState.FINISH)
-            else:
-                self._abort(f"land timeout: rel_alt_m={alt:.2f}")
-                try:
-                    self.controller.land()
-                except Exception:
-                    pass
+            self._transition(SitlMissionState.FINISH)
             return
-        self.controller.send_velocity_body(0, 0, 0.2, 0)
+
+        if self._elapsed() > p.land_timeout_s:
+            # 超时仍解锁：不能报 FINISH 关链路，转 ABORT 并再下一道降落指令。
+            self._abort(f"land timeout: rel_alt_m={tele.rel_alt_m:.2f}")
+            try:
+                self.controller.land()
+            except Exception:
+                pass
+            return
+
+        # 让出下降控制权：不再下发任何速度设定点。
 
     def _disarm(self) -> None:
         disarm = getattr(self.controller, "disarm", None)

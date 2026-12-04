@@ -31,18 +31,18 @@ flowchart TD
 
 | 指标 | 数值 |
 | :--- | :--- |
-| 测试 | 156 个单元测试全通过 |
+| 测试 | 158 个单元测试全通过 |
 | 感知延迟 | 1.2 ms/帧（合成）· 1.9 ms/帧（测试门图），640×480¹ |
 | 检测率 | 测试门视频 142/180 = 78.9% |
 | 端到端 SITL | 11 状态全路径到 `FINISH`，冷启动 **5/5** 成功 |
-| 真实感知进闭环 | 视频源 → PID → 速度指令 → 飞控，27.4 s 走完全程 |
-| 行覆盖率 | 78%² |
+| 真实感知进闭环 | 视频源 → PID → 速度指令 → 飞控，~42 s 走完全程 |
+| 行覆盖率 | 77%² |
 | 代码质量 | 0 个 ruff 违规 |
 | CI | 3 个 Python 版本 + lint + 覆盖率 |
 | 语言 | ~3,700 行 Python + ~665 行 C++ |
 
 ¹ 开发机 x86-64 实测，树莓派 5 数值待补。
-² `python -m pytest tests/ --cov=. --cov-report=term` → `TOTAL ... 78%`（`coverage.xml` 中 line-rate 0.7793）；Python 3.10 实测。详见[**测量结果**](docs/results.md)。
+² `python -m pytest tests/ --cov=. --cov-report=term` → `TOTAL ... 77%`（`coverage.xml` 中 line-rate 0.772）；Python 3.10 实测。详见[**测量结果**](docs/results.md)。
 
 📚 **深入阅读**：[**测量结果**](docs/results.md) · [系统架构](docs/architecture.md) · [设计决策 ADR](docs/design-decisions.md) · [贡献指南](docs/contributing.md)
 
@@ -50,11 +50,10 @@ flowchart TD
 
 - **实物平台**：已有组装好的 Kakute H7 / ArduPilot 四旋翼，飞控已通过 USB 完成只读识别（Copter 4.6.3，见 [`docs/hardware/`](docs/hardware/README.md)）。实物照片已入库；**未声称任何实物自主飞行结果**。
 - **SITL 链路**：ArduPilot SITL 环境及 MAVLink 链路已用起降、正方形航线脚本验证（2026.01）。
-- **自主任务逻辑**：11 状态任务机、PID 视觉伺服与安全栅栏由**针对 Mock 整车的单元测试**验证，并于 2026-12-03 对真实 ArduPilot SITL 实例完成端到端 `main.py --sitl` 运行——全状态路径走完到 `FINISH`，冷启动重复 **5/5** 成功。遥测记录见 [`docs/sitl/`](docs/sitl/README.md)。
-- **真实感知进闭环**：`main.py --sitl` 不再写死 MockCamera；配 `vision.camera.mode: video`（或 `usb`/`csi`/`orbbec`）即可让真实图像进闭环。已用测试门视频跑通"图像 → PID → 速度指令 → 飞控"全链（27.4 s）。测数据见 [`docs/results.md`](docs/results.md)。
+- **自主任务逻辑**：11 状态任务机、PID 视觉伺服与安全栅栏由**针对 Mock 整车的单元测试**验证，并于 2026-12-04 对真实 ArduPilot SITL 实例完成端到端 `main.py --sitl` 运行——全状态路径走完到 `FINISH`，冷启动重复 **5/5** 成功。降落由飞控执行并在触地后自行上锁，项目不再发送显式上锁指令。遥测记录见 [`docs/sitl/`](docs/sitl/README.md)。
+- **真实感知进闭环**：`main.py --sitl` 不再写死 MockCamera；配 `vision.camera.mode: video`（或 `usb`/`csi`/`orbbec`）即可让真实图像进闭环。已用测试门视频跑通"图像 → PID → 速度指令 → 飞控"全链（约 42 s）。测数据见 [`docs/results.md`](docs/results.md)。
 - **范围界定**：常规实物飞行本身不等于实物自主穿环。本文档不声称任何实物自主穿环结果。SITL 运行跑在仿真飞控 + 仿真 GPS 上；"真实感知"一档用的是**合成测试视频**，不是真实相机实拍。测量环境为开发机 x86-64，树莓派 5 数值待补；也不能外推无 GPS 定点性能。
-- **测试**：156 个单元测试，无摄像头环境下全部通过（`python -m pytest tests/ -q` → `156 passed`；本机存在真实 `/dev/video*` 时 3 个「无硬件」用例跳过）。CI 覆盖 3 个 Python 版本 + lint + 覆盖率。
-- ⚠️ **已入库的运行记录早于这次加固。** 上面的遥测与 5/5 试验，是在任务机补上阶段超时、触地上锁、断链中止之前跑出来的。这几条路径目前只由针对 Mock 整车的单元测试覆盖，**尚未**对 SITL 重飞；在重跑试验之前，不能把已入库的日志当作当前飞行收尾行为的证据。
+- **测试**：158 个单元测试，无摄像头环境下全部通过（`python -m pytest tests/ -q` → `158 passed`；本机存在真实 `/dev/video*` 时 3 个「无硬件」用例跳过）。CI 覆盖 3 个 Python 版本 + lint + 覆盖率。
 
 ![演示：环检测 + PnP 位姿 + 四状态导航 + 速度指令](docs/demo.gif)
 
@@ -68,7 +67,7 @@ flowchart TD
 
 | 世代 | 入口 | 规模 | 角色 |
 | :--- | :--- | :--- | :--- |
-| **主栈（主入口）** | `main.py` + `src/` + `vision/` + `mission/` | 约 1700 行、156 测试 | 完整五层栈：PID 视觉伺服、红环双段 HSV、11 状态 SITL 任务、安全栅栏、相机抽象层 |
+| **主栈（主入口）** | `main.py` + `src/` + `vision/` + `mission/` | 约 1700 行、158 测试 | 完整五层栈：PID 视觉伺服、红环双段 HSV、11 状态 SITL 任务、安全栅栏、相机抽象层 |
 | 早期栈（参考） | `scripts/run_navigation.py` + `perception/` + `control/` + `communication/` | 约 1400 行；单测并入主测试套件 | 更简单的 PnP 方案；保留因为它记录了相机→机体坐标系修复和 MAVLink failsafe 设计 |
 | 遗留 C++ 检测器 | `legacy/orbbec_circle_detection/` | 665 行、4 模块 + CMake | 2026 年 2 月的奥比中光相机圆环检测器（`cv::HoughCircles`，历史代码） |
 
@@ -118,7 +117,7 @@ flowchart TD
 | 2026.01.19 | Python 控制脚本：takeoff_land.py、fly_square.py（验证 NED 位置控制） |
 | 2026.01.21–23 | ROS2 适配排障；改走 Orbbec SDK 直读 |
 | 2026.02.03 | 重装 SDK1（Astra Mini Pro 不支持 SDK2）；pyorbbecsdk 导入成功 |
-| 2026.11–12 | 整合导航栈（PID 视觉伺服、11 状态任务机、安全栅栏；156 个单元测试）、README 英文化、发布到 GitHub |
+| 2026.11–12 | 整合导航栈（PID 视觉伺服、11 状态任务机、安全栅栏；158 个单元测试）、README 英文化、发布到 GitHub |
 
 ---
 
@@ -138,7 +137,7 @@ python scripts/run_navigation.py --source synthetic --no-link --duration 10
 python scripts/run_navigation.py --source video --video data/test_gate.mp4 --no-link --duration 10
 ```
 
-### 3. 单元测试（156 个）
+### 3. 单元测试（158 个）
 
 ```bash
 python -m pytest tests/ -q
@@ -199,7 +198,6 @@ python scripts/run_navigation.py --source camera --link serial --camera-index 0
 以下按**主栈**陈述；哪些结论已实测见上面的「验证状态」：
 
 - **真机没有经过验证的横向定位基准。** 机体坐标系速度指令需要横向位置/速度估计。SITL 有仿真 GPS；组装好的整机既无 GPS 也无光流，真机横向控制尚未闭合。见[架构 §9](docs/architecture.md)。
-- **入库的收尾行为早于加固。** 已入库的 SITL 日志跑在阶段超时、触地上锁、断链中止这些改动之前。这几条路径有单元测试覆盖，但还没有对 SITL 重跑。见[待办 01](docs/work-queue/01-rerun-sitl-after-hardening.md)。
 - **视觉反馈还没有经过随飞机运动的相机检验。** 两种 SITL 相机源（`mock`、预录 `video`）都不随飞机位姿改变画面，"视觉伺服闭环有效"目前不是已测结论。像素误差到速度的轴映射疑点在查。见[待办 03](docs/work-queue/03-camera-that-sees-the-simulation.md)。
 - **单环。** `ALIGN_RING → PASS_RING` 只处理一个环；连续多环需重置状态机。
 - **颜色检测对光照敏感。** 6 个 HSV 预设可缓解，强光下仍可能需要偏振片或 ArUco/AprilTag。

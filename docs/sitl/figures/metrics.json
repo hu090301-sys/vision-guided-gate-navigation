@@ -1,65 +1,52 @@
 {
-  "source": "docs/sitl/2026-12-03_sitl_end_to_end.tlog",
-  "duration_s": 31.91,
-  "telemetry_span_s": 31.67,
-  "total_messages": 8872,
+  "source": "docs/sitl/2026-12-04_sitl_end_to_end.tlog",
+  "duration_s": 41.51,
+  "telemetry_span_s": 41.05,
+  "total_messages": 11391,
   "message_types": {
-    "RAW_IMU": 316,
-    "AHRS": 315,
-    "AHRS2": 315,
-    "ATTITUDE": 315,
-    "GLOBAL_POSITION_INT": 315,
-    "VFR_HUD": 315,
-    "SYS_STATUS": 315,
-    "POWER_STATUS": 315,
-    "MEMINFO": 315,
-    "NAV_CONTROLLER_OUTPUT": 315,
-    "MISSION_CURRENT": 315,
-    "SERVO_OUTPUT_RAW": 315,
-    "RC_CHANNELS": 315,
-    "SCALED_IMU2": 315,
-    "SCALED_IMU3": 315,
-    "SCALED_PRESSURE": 315,
-    "SCALED_PRESSURE2": 315,
-    "GPS_RAW_INT": 315,
-    "SYSTEM_TIME": 315,
-    "SIMSTATE": 315,
-    "TERRAIN_REPORT": 315,
-    "EKF_STATUS_REPORT": 315,
-    "VIBRATION": 315,
-    "BATTERY_STATUS": 315,
-    "ESC_TELEMETRY_1_TO_4": 315,
-    "WIND": 161,
-    "LOCAL_POSITION_NED": 161,
-    "SET_POSITION_TARGET_LOCAL_NED": 156,
-    "STATUSTEXT": 155,
-    "COMMAND_LONG": 154,
-    "COMMAND_ACK": 154,
-    "HEARTBEAT": 32,
-    "TERRAIN_REQUEST": 16,
-    "TIMESYNC": 3,
-    "REQUEST_DATA_STREAM": 1,
-    "PARAM_VALUE": 1,
-    "GPS_GLOBAL_ORIGIN": 1,
-    "HOME_POSITION": 1
+    "RAW_IMU": 410,
+    "AHRS": 409,
+    "AHRS2": 409,
+    "ATTITUDE": 409,
+    "GLOBAL_POSITION_INT": 409,
+    "VFR_HUD": 409,
+    "SYS_STATUS": 409,
+    "POWER_STATUS": 409,
+    "MEMINFO": 409,
+    "NAV_CONTROLLER_OUTPUT": 409,
+    "MISSION_CURRENT": 409,
+    "SERVO_OUTPUT_RAW": 409,
+    "RC_CHANNELS": 409,
+    "SCALED_IMU2": 409,
+    "SCALED_IMU3": 409,
+    "SCALED_PRESSURE": 409,
+    "SCALED_PRESSURE2": 409,
+    "GPS_RAW_INT": 409,
+    "SYSTEM_TIME": 409,
+    "SIMSTATE": 409,
+    "TERRAIN_REPORT": 409,
+    "EKF_STATUS_REPORT": 409,
+    "VIBRATION": 409,
+    "BATTERY_STATUS": 409,
+    "ESC_TELEMETRY_1_TO_4": 409,
+    "STATUSTEXT": 308,
+    "COMMAND_LONG": 232,
+    "COMMAND_ACK": 232,
+    "WIND": 145,
+    "LOCAL_POSITION_NED": 145,
+    "HEARTBEAT": 43,
+    "SET_POSITION_TARGET_LOCAL_NED": 42,
+    "PARAM_VALUE": 9,
+    "TIMESYNC": 4,
+    "GPS_GLOBAL_ORIGIN": 2,
+    "HOME_POSITION": 2,
+    "REQUEST_DATA_STREAM": 1
   },
   "commands": [
     {
-      "t_s": 0.32,
+      "t_s": 0.53,
       "name": "DO_SET_MODE",
       "command": 176,
-      "param1": 1.0
-    },
-    {
-      "t_s": 0.42,
-      "name": "COMPONENT_ARM_DISARM",
-      "command": 400,
-      "param1": 1.0
-    },
-    {
-      "t_s": 0.53,
-      "name": "COMPONENT_ARM_DISARM",
-      "command": 400,
       "param1": 1.0
     },
     {
@@ -69,295 +56,259 @@
       "param1": 1.0
     },
     {
-      "t_s": 0.72,
+      "t_s": 0.75,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 0.83,
+      "t_s": 0.85,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 0.94,
+      "t_s": 0.96,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 1.05,
+      "t_s": 1.09,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 1.13,
+      "t_s": 1.22,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 1.24,
+      "t_s": 1.33,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 1.35,
+      "t_s": 1.44,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 1.45,
+      "t_s": 1.57,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 1.54,
+      "t_s": 1.67,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 1.65,
+      "t_s": 1.8,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 1.76,
+      "t_s": 1.91,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 1.86,
+      "t_s": 2.04,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 1.95,
+      "t_s": 2.15,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 2.06,
+      "t_s": 2.26,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 2.16,
+      "t_s": 2.37,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 2.27,
+      "t_s": 2.49,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 2.36,
+      "t_s": 2.62,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 2.47,
+      "t_s": 2.73,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 2.57,
+      "t_s": 2.84,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 2.68,
+      "t_s": 2.97,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 2.77,
+      "t_s": 3.08,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 2.88,
+      "t_s": 3.2,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 2.98,
+      "t_s": 3.31,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 3.09,
+      "t_s": 3.42,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 3.18,
+      "t_s": 3.55,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 3.28,
+      "t_s": 3.66,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 3.39,
+      "t_s": 3.77,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 3.5,
+      "t_s": 3.9,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 3.59,
+      "t_s": 4.02,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 3.69,
+      "t_s": 4.13,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 3.8,
+      "t_s": 4.24,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 3.91,
+      "t_s": 4.37,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 3.99,
+      "t_s": 4.48,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 4.1,
+      "t_s": 4.6,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 4.21,
+      "t_s": 4.71,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 4.32,
+      "t_s": 4.82,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 4.4,
+      "t_s": 4.95,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 4.51,
+      "t_s": 5.06,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 4.62,
+      "t_s": 5.16,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 4.73,
+      "t_s": 5.29,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 4.83,
+      "t_s": 5.42,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 4.94,
+      "t_s": 5.53,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 5.03,
-      "name": "COMPONENT_ARM_DISARM",
-      "command": 400,
-      "param1": 1.0
-    },
-    {
-      "t_s": 5.13,
-      "name": "COMPONENT_ARM_DISARM",
-      "command": 400,
-      "param1": 1.0
-    },
-    {
-      "t_s": 5.24,
-      "name": "COMPONENT_ARM_DISARM",
-      "command": 400,
-      "param1": 1.0
-    },
-    {
-      "t_s": 5.35,
-      "name": "COMPONENT_ARM_DISARM",
-      "command": 400,
-      "param1": 1.0
-    },
-    {
-      "t_s": 5.44,
-      "name": "COMPONENT_ARM_DISARM",
-      "command": 400,
-      "param1": 1.0
-    },
-    {
-      "t_s": 5.54,
-      "name": "COMPONENT_ARM_DISARM",
-      "command": 400,
-      "param1": 1.0
-    },
-    {
-      "t_s": 5.65,
+      "t_s": 5.64,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
@@ -369,43 +320,37 @@
       "param1": 1.0
     },
     {
-      "t_s": 5.84,
+      "t_s": 5.87,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 5.95,
+      "t_s": 6.0,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 6.06,
+      "t_s": 6.11,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 6.17,
+      "t_s": 6.23,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 6.25,
+      "t_s": 6.34,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 6.36,
-      "name": "COMPONENT_ARM_DISARM",
-      "command": 400,
-      "param1": 1.0
-    },
-    {
-      "t_s": 6.47,
+      "t_s": 6.45,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
@@ -417,43 +362,37 @@
       "param1": 1.0
     },
     {
-      "t_s": 6.66,
+      "t_s": 6.71,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 6.77,
+      "t_s": 6.81,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 6.88,
+      "t_s": 6.92,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 6.98,
+      "t_s": 7.05,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 7.07,
+      "t_s": 7.16,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 7.18,
-      "name": "COMPONENT_ARM_DISARM",
-      "command": 400,
-      "param1": 1.0
-    },
-    {
-      "t_s": 7.29,
+      "t_s": 7.27,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
@@ -465,37 +404,31 @@
       "param1": 1.0
     },
     {
-      "t_s": 7.48,
+      "t_s": 7.52,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 7.59,
+      "t_s": 7.63,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 7.69,
+      "t_s": 7.74,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 7.8,
+      "t_s": 7.86,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 7.89,
-      "name": "COMPONENT_ARM_DISARM",
-      "command": 400,
-      "param1": 1.0
-    },
-    {
-      "t_s": 8.0,
+      "t_s": 7.97,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
@@ -513,97 +446,85 @@
       "param1": 1.0
     },
     {
-      "t_s": 8.3,
+      "t_s": 8.32,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 8.4,
+      "t_s": 8.44,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 8.51,
+      "t_s": 8.55,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 8.62,
+      "t_s": 8.66,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 8.71,
+      "t_s": 8.79,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 8.81,
+      "t_s": 8.89,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 8.92,
+      "t_s": 9.02,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 9.03,
+      "t_s": 9.13,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 9.11,
+      "t_s": 9.24,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 9.22,
+      "t_s": 9.37,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 9.33,
+      "t_s": 9.47,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 9.44,
+      "t_s": 9.6,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 9.52,
+      "t_s": 9.71,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 9.63,
-      "name": "COMPONENT_ARM_DISARM",
-      "command": 400,
-      "param1": 1.0
-    },
-    {
-      "t_s": 9.74,
-      "name": "COMPONENT_ARM_DISARM",
-      "command": 400,
-      "param1": 1.0
-    },
-    {
-      "t_s": 9.85,
+      "t_s": 9.82,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
@@ -621,49 +542,43 @@
       "param1": 1.0
     },
     {
-      "t_s": 10.15,
+      "t_s": 10.16,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 10.24,
+      "t_s": 10.29,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 10.35,
+      "t_s": 10.4,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 10.45,
+      "t_s": 10.52,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 10.56,
+      "t_s": 10.63,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 10.65,
+      "t_s": 10.74,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 10.76,
-      "name": "COMPONENT_ARM_DISARM",
-      "command": 400,
-      "param1": 1.0
-    },
-    {
-      "t_s": 10.86,
+      "t_s": 10.87,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
@@ -675,43 +590,37 @@
       "param1": 1.0
     },
     {
-      "t_s": 11.06,
+      "t_s": 11.1,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 11.16,
+      "t_s": 11.21,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 11.27,
+      "t_s": 11.32,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 11.38,
+      "t_s": 11.45,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 11.47,
+      "t_s": 11.55,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 11.57,
-      "name": "COMPONENT_ARM_DISARM",
-      "command": 400,
-      "param1": 1.0
-    },
-    {
-      "t_s": 11.68,
+      "t_s": 11.66,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
@@ -729,193 +638,169 @@
       "param1": 1.0
     },
     {
-      "t_s": 11.98,
+      "t_s": 12.03,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 12.09,
+      "t_s": 12.13,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 12.2,
+      "t_s": 12.24,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 12.3,
+      "t_s": 12.37,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 12.39,
+      "t_s": 12.48,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 12.5,
+      "t_s": 12.6,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 12.61,
+      "t_s": 12.71,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 12.7,
+      "t_s": 12.82,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 12.8,
+      "t_s": 12.95,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 12.91,
+      "t_s": 13.06,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 13.02,
+      "t_s": 13.18,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 13.1,
+      "t_s": 13.29,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 13.21,
+      "t_s": 13.42,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 13.32,
+      "t_s": 13.53,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 13.43,
+      "t_s": 13.64,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 13.51,
+      "t_s": 13.76,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 13.62,
+      "t_s": 13.87,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 13.73,
+      "t_s": 14.0,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 13.84,
+      "t_s": 14.11,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 13.92,
+      "t_s": 14.21,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 14.03,
+      "t_s": 14.34,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 14.14,
+      "t_s": 14.45,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 14.24,
+      "t_s": 14.56,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 14.33,
+      "t_s": 14.69,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 14.44,
+      "t_s": 14.79,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 14.55,
+      "t_s": 14.92,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 14.65,
+      "t_s": 15.03,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 14.74,
-      "name": "COMPONENT_ARM_DISARM",
-      "command": 400,
-      "param1": 1.0
-    },
-    {
-      "t_s": 14.85,
-      "name": "COMPONENT_ARM_DISARM",
-      "command": 400,
-      "param1": 1.0
-    },
-    {
-      "t_s": 14.96,
-      "name": "COMPONENT_ARM_DISARM",
-      "command": 400,
-      "param1": 1.0
-    },
-    {
-      "t_s": 15.06,
-      "name": "COMPONENT_ARM_DISARM",
-      "command": 400,
-      "param1": 1.0
-    },
-    {
-      "t_s": 15.15,
+      "t_s": 15.14,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
@@ -927,55 +812,637 @@
       "param1": 1.0
     },
     {
-      "t_s": 15.37,
+      "t_s": 15.39,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 15.47,
+      "t_s": 15.5,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 15.56,
+      "t_s": 15.61,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 15.67,
+      "t_s": 15.72,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 15.77,
+      "t_s": 15.84,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 15.88,
+      "t_s": 15.95,
       "name": "COMPONENT_ARM_DISARM",
       "command": 400,
       "param1": 1.0
     },
     {
-      "t_s": 15.97,
+      "t_s": 16.06,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 16.19,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 16.31,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 16.42,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 16.53,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 16.64,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 16.77,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 16.89,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 17.0,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 17.11,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 17.24,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 17.34,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 17.45,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 17.58,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 17.69,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 17.82,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 17.92,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 18.03,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 18.16,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 18.27,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 18.4,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 18.5,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 18.61,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 18.74,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 18.85,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 18.95,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 19.08,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 19.19,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 19.32,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 19.43,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 19.53,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 19.66,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 19.77,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 19.9,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 20.0,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 20.11,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 20.24,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 20.35,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 20.46,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 20.58,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 20.71,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 20.82,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 20.93,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 21.01,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 21.12,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 21.23,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 21.34,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 21.47,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 21.59,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 21.7,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 21.81,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 21.94,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 22.04,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 22.15,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 22.26,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 22.39,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 22.5,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 22.62,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 22.73,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 22.84,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 22.97,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 23.07,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 23.2,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 23.31,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 23.42,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 23.55,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 23.65,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 23.76,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 23.89,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 24.02,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 24.12,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 24.23,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 24.36,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 24.47,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 24.6,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 24.7,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 24.81,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 24.94,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 25.05,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 25.16,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 25.28,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 25.41,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 25.52,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 25.63,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 25.73,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 25.86,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 25.97,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 26.1,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 26.21,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 26.33,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 26.44,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 26.55,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 26.66,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 26.78,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 26.91,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 27.02,
+      "name": "COMPONENT_ARM_DISARM",
+      "command": 400,
+      "param1": 1.0
+    },
+    {
+      "t_s": 27.13,
       "name": "NAV_TAKEOFF",
       "command": 22,
       "param1": 0.0
+    },
+    {
+      "t_s": 35.43,
+      "name": "NAV_LAND",
+      "command": 21,
+      "param1": 0.0
     }
   ],
-  "arm_attempts": 152,
-  "velocity_setpoints": 156,
+  "arm_attempts": 229,
+  "velocity_setpoints": 42,
   "altitude_m": {
-    "min": -0.006,
-    "max": 1.557,
-    "final": 0.098,
-    "samples": 315
+    "min": -0.008,
+    "max": 1.548,
+    "final": 0.021,
+    "samples": 409
   },
   "velocity_cmd": {
     "vx_m_s": {
@@ -988,7 +1455,7 @@
     },
     "vz_m_s": {
       "min": 0.0,
-      "max": 0.2
+      "max": 0.0
     },
     "yaw_rate_rad_s": {
       "min": -0.015,

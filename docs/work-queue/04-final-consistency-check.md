@@ -38,8 +38,8 @@ grep -rnE "\b[0-9]+ (unit )?tests|[0-9]+ 个(单元)?(测试|用例)|[0-9]+ pass
 
 四处引用必须等于实际个数。
 
-覆盖率同理。`README.md` 与 `README.zh-CN.md` 的表格写 78%，`docs/results.md` §4 写
-`TOTAL ... 78%`（line-rate 0.7793）。换代码后按 §4 的 CI 同款命令重测，三处同步更新。
+覆盖率同理。`README.md` 与 `README.zh-CN.md` 的表格写 77%，`docs/results.md` §4 写
+`TOTAL ... 77%`（line-rate 0.772）。换代码后按 §4 的 CI 同款命令重测，三处同步更新。
 
 ### 3. 没有遗留的过渡性声明
 

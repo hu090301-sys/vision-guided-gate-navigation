@@ -30,7 +30,7 @@ ruff check . --fix
 ## 测试
 
 ```bash
-# 全量测试（156 个单元测试）
+# 全量测试（158 个单元测试）
 pytest tests/ -v
 
 # 带覆盖率

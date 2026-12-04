@@ -17,31 +17,31 @@ from scripts.analyze_telemetry import analyse, parse_mission_log, read_tlog
 
 ROOT = Path(__file__).resolve().parent.parent
 SITL = ROOT / "docs" / "sitl"
-TLOG = SITL / "2026-12-03_sitl_end_to_end.tlog"
-MISSION_LOG = SITL / "2026-12-03_sitl_end_to_end.log"
+TLOG = SITL / "2026-12-04_sitl_end_to_end.tlog"
+MISSION_LOG = SITL / "2026-12-04_sitl_end_to_end.log"
 LOG_TZ = timezone(timedelta(hours=8))   # 任务日志写入机器的时区
 
 pytestmark = pytest.mark.skipif(not TLOG.exists(), reason="telemetry log not present")
 
 
 def _analyse(name="end_to_end", with_mission_log=True, tz=LOG_TZ):
-    tlog = SITL / f"2026-12-03_sitl_{name}.tlog"
-    mlog = SITL / f"2026-12-03_sitl_{name}.log"
+    tlog = SITL / f"2026-12-04_sitl_{name}.tlog"
+    mlog = SITL / f"2026-12-04_sitl_{name}.log"
     return analyse(tlog, mlog if with_mission_log else None, tz)
 
 
 def test_end_to_end_message_counts_match_published_numbers():
     m = _analyse()["metrics"]
-    assert m["total_messages"] == 8872
-    assert m["velocity_setpoints"] == 156
-    assert m["arm_attempts"] == 152
-    assert m["message_types"]["COMMAND_ACK"] == 154
-    assert m["message_types"]["GLOBAL_POSITION_INT"] == 315
+    assert m["total_messages"] == 11391
+    assert m["velocity_setpoints"] == 42
+    assert m["arm_attempts"] == 229
+    assert m["message_types"]["COMMAND_ACK"] == 232
+    assert m["message_types"]["GLOBAL_POSITION_INT"] == 409
 
 
 def test_end_to_end_altitude_profile_matches_published_numbers():
     a = _analyse()["metrics"]["altitude_m"]
-    assert (a["min"], a["max"], a["final"]) == (-0.006, 1.557, 0.098)
+    assert (a["min"], a["max"], a["final"]) == (-0.008, 1.548, 0.021)
 
 
 def test_end_to_end_state_path_is_full_mission():
@@ -56,16 +56,16 @@ def test_two_duration_definitions_are_reported_separately():
     telemetry_span_s 只算遥测首帧到末帧；duration_s 从任务首个事件起算，
     比前者长一段（CONNECT 那行日志先于 tlog 的第一条报文）。"""
     m = _analyse()["metrics"]
-    assert m["telemetry_span_s"] == pytest.approx(31.67, abs=0.05)
-    assert m["duration_s"] == pytest.approx(31.91, abs=0.05)
+    assert m["telemetry_span_s"] == pytest.approx(41.05, abs=0.05)
+    assert m["duration_s"] == pytest.approx(41.51, abs=0.05)
     assert 0.0 < m["duration_s"] - m["telemetry_span_s"] < 1.0
 
 
 def test_real_perception_run_counts_match_published_numbers():
     m = _analyse("real_perception")["metrics"]
-    assert m["velocity_setpoints"] == 150
+    assert m["velocity_setpoints"] == 35
     a = m["altitude_m"]
-    assert (a["min"], a["max"], a["final"]) == (-0.006, 1.551, 0.081)
+    assert (a["min"], a["max"], a["final"]) == (-0.008, 1.559, 0.04)
 
 
 def test_state_events_line_up_with_telemetry_clock():
@@ -92,10 +92,10 @@ def test_wrongly_assumed_timezone_is_caught_not_plotted():
     assert "28800" in r["warnings"][0]
     # 时间轴零点退回遥测首帧：两个时长口径此时相等
     m = r["metrics"]
-    assert m["duration_s"] == m["telemetry_span_s"] == pytest.approx(31.67, abs=0.05)
+    assert m["duration_s"] == m["telemetry_span_s"] == pytest.approx(41.05, abs=0.05)
     # 遥测本身的统计不受影响
-    assert m["total_messages"] == 8872
-    assert m["velocity_setpoints"] == 156
+    assert m["total_messages"] == 11391
+    assert m["velocity_setpoints"] == 42
 
 
 def test_parse_mission_log_marks_the_given_timezone():
@@ -154,7 +154,7 @@ def test_report_names_the_origin_of_the_time_axis(tmp_path):
 def test_works_without_mission_log():
     m = _analyse(with_mission_log=False)["metrics"]
     assert "state_path" not in m
-    assert m["total_messages"] == 8872
+    assert m["total_messages"] == 11391
 
 
 def test_timestamps_match_the_log_header_in_microseconds():
@@ -165,9 +165,9 @@ def test_timestamps_match_the_log_header_in_microseconds():
 
     header = [ts for ts, _ in read_tlog(TLOG)]
     parsed = [ts for ts, _ in parse_messages(TLOG)]
-    assert len(parsed) == len(header) == 8872
+    assert len(parsed) == len(header) == 11391
     assert all(abs(a - b) <= 1000 for a, b in zip(parsed, header, strict=True))
-    assert parsed[-1] - parsed[0] == pytest.approx(31.67e6, abs=5.0e4)
+    assert parsed[-1] - parsed[0] == pytest.approx(41.05e6, abs=5.0e4)
 
 
 def test_parse_mission_log_reads_state_transitions():
@@ -182,4 +182,4 @@ def test_parser_handles_file_without_tlog_extension(tmp_path):
 
     copied = tmp_path / "run1.tlog.bak"
     copied.write_bytes(TLOG.read_bytes())
-    assert len(parse_messages(copied)) == 8872
+    assert len(parse_messages(copied)) == 11391
