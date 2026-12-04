@@ -112,21 +112,20 @@ build/sitl/bin/arducopter --model quad -I0 --wipe \
 三次结果一致：切 GUIDED 成功，解锁 521 / 521 / 520 次**全部被拒**（`COMMAND_ACK = FAILED`），
 飞控自述 `Arm: AHRS: waiting for home`，任务机在 `ARM` 阶段 60 s 超时后 `ABORT`，
 相对高度全程 0.000 m（从未离地），tlog 里没有 `LOCAL_POSITION_NED`。
-完整观察表、复现命令与"这说明什么 / 不说明什么"见 [`docs/results.md` §7](../results.md)；
+完整观察表、复现命令与结论边界见 [`docs/results.md` §7](../results.md)；
 数字与日志的绑定由 [`tests/test_analyze_gps_denied.py`](../../tests/test_analyze_gps_denied.py) 守住。
 
-### 范围界定
+### 运行条件与环境
 
-本次运行验证的是**任务机、PID 视觉伺服、安全栅栏与 MAVLink 控制链路**在真实飞控上的闭合。
+本批运行的对象是 ArduPilot SITL 实例，验证的是**任务机、PID 视觉伺服、安全栅栏与
+MAVLink 控制链路**的闭合。
 
-- 相机用的是 MockCamera（合成红环），**不是**真实感知闭环（真实感知见上表第二行）；
-- 默认条件使用仿真 GPS 定位，而实机是「IMU + 气压计、无 GPS」，故默认条件的数字
-  **不能**外推到无 GPS；无 GPS 条件已单独实测（见上节与 `docs/results.md` §7），
-  结论是**仿真里连解锁都被拒**，同样不能当作真机结论；
-- 这**不是**实物自主穿环结果；
-- 本批日志由本机现成的 ArduPilot SITL 二进制跑出，其版本为 **4.6.0-beta1**，
-  而非复现步骤里的 Copter-4.6.2 stable。收尾行为在本版本上已闭环；在 4.6.2 上未另行复跑；
-- 这份 SITL 二进制的参数表里**没有** `SYSID_THISMAV` / `SYSID_MYGCS` / `ARMING_CHECK`
+- **相机**：`mock`（合成红环）或预录测试视频；`world` 两行为按位姿渲染的合成画面。
+- **定位**：默认条件用仿真 GPS。实机是「IMU + 气压计、无 GPS」，所以默认条件的数字
+  不适用于无 GPS 条件；该条件已单独实测（上一节与 `docs/results.md` §7）。
+- **仿真版本**：本批日志由本机现成的 SITL 二进制跑出，版本 **4.6.0-beta1**，而非复现步骤里的
+  Copter-4.6.2 stable。收尾行为在该版本上已闭环，未在 4.6.2 上另行复跑。
+- **参数表差异**：该二进制的参数表里没有 `SYSID_THISMAV` / `SYSID_MYGCS` / `ARMING_CHECK`
   （飞控自述 1363 个参数，全量读回与 `.bin` 的 `PARM` 记录一致），而真机 4.6.3 有。
-  所以这三项不能在这套仿真上调参验证——`docs/results.md` §8 关于地面站失效保护的
-  实验只用到 `FS_GCS_ENABLE` 与 `FS_GCS_TIMEOUT`。
+  因此这三项不能在这套仿真上调参验证——`docs/results.md` §8 的地面站失效保护实验
+  只用到 `FS_GCS_ENABLE` 与 `FS_GCS_TIMEOUT`。

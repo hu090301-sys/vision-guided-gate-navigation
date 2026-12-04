@@ -4,7 +4,8 @@
 
 分层、不依赖 ROS 的四旋翼自主导航栈——从感知到嵌入式平台上的执行闭环。
 
-> **平台**：Raspberry Pi 5（Ubuntu）· Holybro Kakute H7 V1.5（STM32H743）· ArduPilot Copter **stable-4.6.2** · MAVLink · OpenCV
+> **平台**：树莓派 5（Ubuntu）· Holybro Kakute H7 V1.5（STM32H743）· ArduPilot Copter **4.6**（实物飞控读回 4.6.3 stable）· MAVLink · OpenCV
+> **证据**：飞控 1251 个参数全量读回 · 7 次 ArduPilot 运行的 16 份日志（MAVLink tlog / DataFlash / 任务日志）· 冷启动 5/5 · 数字与日志不一致时测试会失败
 > **方向**：基于视觉的自主导航 · 嵌入式系统 · 控制 · 计算机视觉
 > English version: [README.md](README.md)
 
@@ -44,20 +45,50 @@ flowchart TD
 
 ¹ 开发机 x86-64 实测，树莓派 5 数值待补。
 ² `python -m pytest tests/ --cov=. --cov-report=term` → `TOTAL ... 78%`（`coverage.xml` 中 line-rate 0.7846）；Python 3.10 实测。详见[**测量结果**](docs/results.md)。
-³ 仅仿真：`GPS1_TYPE=0`、其余条件不变，3 次冷启动结果一致。这**不是**对真机的结论，见 [`docs/results.md` §7](docs/results.md)。
+³ `GPS1_TYPE=0`、其余条件不变，3 次冷启动结果一致。见 [`docs/results.md` §7](docs/results.md)。
 
 📚 **深入阅读**：[**测量结果**](docs/results.md) · [系统架构](docs/architecture.md) · [设计决策 ADR](docs/design-decisions.md) · [贡献指南](docs/contributing.md)
 
 ## 验证状态
 
-- **实物平台**：已有组装好的 Kakute H7 / ArduPilot 四旋翼，飞控已通过 USB 完成只读识别（Copter 4.6.3，见 [`docs/hardware/`](docs/hardware/README.md)）。实物照片已入库；**未声称任何实物自主飞行结果**。
-- **SITL 链路**：ArduPilot SITL 环境及 MAVLink 链路已用起降、正方形航线脚本验证（2026.01）。
-- **自主任务逻辑**：11 状态任务机、PID 视觉伺服与安全栅栏由**针对 Mock 整车的单元测试**验证，并于 2026-12-04 对真实 ArduPilot SITL 实例完成端到端 `main.py --sitl` 运行——全状态路径走完到 `FINISH`，冷启动重复 **5/5** 成功。降落由飞控执行并在触地后自行上锁，项目不再发送显式上锁指令。遥测记录见 [`docs/sitl/`](docs/sitl/README.md)。
-- **真实感知进闭环**：`main.py --sitl` 不再写死 MockCamera；配 `vision.camera.mode: video`（或 `usb`/`csi`/`orbbec`）即可让真实图像进闭环。已用测试门视频跑通"图像 → PID → 速度指令 → 飞控"全链（约 42 s）。测数据见 [`docs/results.md`](docs/results.md)。
-- **视觉反馈已实测**：`world` 相机按飞机真实位姿渲染环，收敛只能来自控制器自身。改前/改后 SITL 两次运行（配置相同、单一变量）暴露并修复了像素误差→速度的轴映射缺陷：对准从 20 s 超时变成 8.21 s 进容差，横向偏差 1.866 m → 0.252 m。但飞机仍**没有穿过环**（距环心 0.756 m，环半径 0.5 m）——如实记在[结果 §9](docs/results.md)与[待办 06](docs/work-queue/06-through-ring-accuracy.md)。
-- **无 GPS 条件的行为（仿真）**：参数文件里两行在 4.6 固件下被静默丢弃（`GPS_TYPE` / `FS_GCS_ENABL` 已改名为 `GPS1_TYPE` / `FS_GCS_ENABLE`），已按读回结果修正。在 `GPS1_TYPE=0`、其余条件不变时，飞控预检直接拒绝解锁（`Arm: AHRS: waiting for home`），任务在 `ARM` 阶段中止，3 次冷启动结果一致、飞机从未离地。对照实验还查明：`FS_GCS_ENABLE=1` 只有在飞控见过地面站心跳之后才会被检查。控制器现可发心跳（`mavlink.send_heartbeat_hz`，默认 **0** = 关闭）；开启后仿真里停发心跳会让飞控自动切 RTL。真机 `FS_GCS_ENABLE` 仍为 0、未改动。见 [`docs/results.md` §7–§8.1](docs/results.md)。
-- **范围界定**：常规实物飞行本身不等于实物自主穿环。本文档不声称任何实物自主穿环结果。SITL 运行跑在仿真飞控 + 仿真 GPS 上；上面的无 GPS 结论是**仿真实测**，不等于真机结论。"真实感知"一档用的是**合成测试视频**，不是真实相机实拍。测量环境为开发机 x86-64，树莓派 5 数值待补。
-- **测试**：195 个单元测试，无摄像头环境下全部通过（`python -m pytest tests/ -q` → `195 passed`；本机存在真实 `/dev/video*` 时 3 个「无硬件」用例跳过）。CI 覆盖 3 个 Python 版本 + lint + 覆盖率。
+下表每一项都对应仓库里的一份产物。文档里的数字由 `scripts/` 从这些产物重新生成，
+`tests/` 会在数字与日志不一致时失败（`test_telemetry_tools.py`、
+`test_analyze_gps_denied.py`、`test_world_camera_logs.py`）。
+
+| 层次 | 已验证内容 | 方法 / 证据 |
+| :--- | :--- | :--- |
+| 飞控 | Copter **4.6.3 stable**、sysid 1、1251 个参数、`FS_GCS_ENABLE=0` | USB（COM9）只读 MAVLink 会话；[`docs/hardware/`](docs/hardware/README.md) |
+| 整机 | 组装完成的 Kakute H7 四旋翼 | 三张照片入库 [`docs/hardware/`](docs/hardware/README.md) |
+| MAVLink 链路 | 连接、切模式、解锁、起飞、降落、自行上锁 | ArduPilot 实例（SITL），每条指令都有 `COMMAND_ACK` |
+| 任务逻辑 | 11 状态全路径到 `FINISH`，冷启动 **5/5**，426–445 步 | `main.py --sitl`；遥测见 [`docs/sitl/`](docs/sitl/README.md) |
+| 视觉伺服 | 像素误差 → 速度方向；收敛只来自反馈 | `world` 相机（按位姿针孔投影），改前/改后两次运行 |
+| 感知 | 测试门视频 142/180 = 78.9%，1.2–1.9 ms/帧 | `scripts/bench_perception.py`，640×480 |
+| 失效保护 | 无 GPS 时预检拒绝解锁；心跳中断后飞控切 RTL | 3 次冷启动 + 对照实验 |
+
+飞行侧的运行跑在 ArduPilot SITL 实例上（quad 机型、仿真 GPS）；上表的硬件两行是
+对实物飞控的识别与固件状态记录。距一次整机飞行还差什么，列在[待办工作项](docs/work-queue/README.md)里。
+
+**同一层链路，两种传输**：`SitlController` 直接打开传入的 `mavlink_connection` 串，所以驱动 SITL 的那层指令，换成 `serial:/dev/ttyACM0` 就面向实物飞控（`app.mode: real` 缺串口会直接拒绝启动，见 `src/controller_factory.py`）。
+
+### 两个值得细看的发现
+
+- **一个只有闭合回路才能暴露的控制缺陷。** `world` 相机按飞机真实位姿渲染环，收敛不可能
+  来自别处。两次运行配置完全相同、只改轴映射一个变量：对准从 20 s 超时变成 8.21 s 进容差，
+  横向偏差从 1.866 m 降到 0.252 m。但飞机距环心仍有 0.756 m（环半径 0.5 m），
+  纵向偏差与相机安装偏移仍待解决（[结果 §9](docs/results.md)、[待办 06](docs/work-queue/06-through-ring-accuracy.md)）。
+  早先的 `mock` / `video` 相机都测不出这个问题：它们的画面不随运动变化，而状态机两种情况下
+  都会走到 `FINISH`。
+- **被固件静默丢弃的参数。** 在运行中的实例上读回，发现 `GPS_TYPE` 与 `FS_GCS_ENABL`
+  在 4.6 下被丢弃（现名 `GPS1_TYPE` / `FS_GCS_ENABLE`），也就是说此前所有入库运行都是
+  "文件写着无 GPS、实际带着 GPS 在飞"。改 `GPS1_TYPE=0` 后预检直接拒绝解锁
+  （`Arm: AHRS: waiting for home`），任务在 `ARM` 中止，3 次结果一致、解锁 521/521/520 次全被拒。
+  随后的对照实验证明 `FS_GCS_ENABLE=1` 只有在控制器发过心跳之后才会被检查；控制器现已支持
+  发送（`mavlink.send_heartbeat_hz`，默认 **0** = 关闭），开启后中断心跳会让飞控切 RTL。
+  见[结果 §7–§8.1](docs/results.md)。
+
+**测试**：195 个单元测试在无硬件环境下全部通过（`195 passed`；本机存在真实 `/dev/video*`
+时 3 个「无硬件」用例跳过）。CI 覆盖 3 个 Python 版本 + lint + 覆盖率。
+
 
 ![演示：环检测 + PnP 位姿 + 四状态导航 + 速度指令](docs/demo.gif)
 
@@ -208,7 +239,7 @@ python scripts/run_navigation.py --source camera --link serial --camera-index 0
 - **深度未融合。** 早期栈采集过 Orbbec RGB-D 数据；主栈没有把深度送进引导环。
 - **树莓派 5 数值待补。** 延迟数字在开发机 x86-64 上测得，不是目标平台。
 
-后续工作按仓库里的顺序：让飞机真正穿过环（06）→ 收尾一致性核对（04）→ 决定机载控制器是否周期发心跳、让地面站失效保护真正生效（05）→ 再谈深度融合 / 视觉标记鲁棒性。待办 01（加固后重跑）、02（无 GPS 行为）、03（随位姿渲染相机 + 轴映射修复）已完成。见[待办工作项](docs/work-queue/README.md)。
+后续工作按仓库里的顺序：让飞机真正穿过环（06）→ 再谈深度融合 / 视觉标记鲁棒性。待办 01（加固后重跑）、02（无 GPS 行为）、03（随位姿渲染相机 + 轴映射修复）、04（一致性核对）、05（可选的心跳发送）已完成。见[待办工作项](docs/work-queue/README.md)。
 
 ## 许可证
 

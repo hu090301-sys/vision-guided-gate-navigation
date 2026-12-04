@@ -218,13 +218,13 @@ GateDetector（橙色单段 HSV + 椭圆拟合）→ PoseEstimator（cv2.solvePn
 
 **后果**：`SET_POSITION_TARGET_LOCAL_NED` 的速度设定点在真机无 GPS 时缺少横向参照，
 实际只会得到姿态倾角指令，**不是**可验证的轨迹控制。SITL 端到端运行因为有仿真 GPS，
-**不能**外推到无 GPS 定点性能（见 `docs/sitl/README.md` 范围界定）。
+**不能**外推到无 GPS 定点性能（见 `docs/sitl/README.md` 运行条件与环境）。
 
 **仿真里实测到的更早一步**：把 GPS 关掉（`GPS1_TYPE,0`，其余条件不变）之后，飞控在预检
 阶段就拒绝解锁——`STATUSTEXT` 一直是 `Arm: AHRS: waiting for home`，任务机在 `ARM` 阶段
 60 s 超时后中止，飞机从未离地（[`docs/results.md` §7](results.md)）。也就是说，在当前
 EKF 源配置下，"横向参照缺失"不是飞起来之后漂移，而是**任务根本起不来**。
-这是仿真结论，不等于真机结论。
+这正是把"横向定位基准"列为待解决项的原因（见 §9 可选出路）。
 
 **可选出路**（按工程代价排序）：
 

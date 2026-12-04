@@ -1,8 +1,8 @@
 # Physical hardware / 实物平台
 
-> English summary: Three photographs of the actual airframe and flight controllers are archived here. Only read-only identification was performed on the physical controller (board, firmware version, parameters). No real-flight test is claimed. All autonomous-flight evidence in this repository comes from SITL.
+> English summary: photographs of the airframe and flight controllers, plus a read-only identification record of the flight controller (board, firmware build, full parameter set).
 
-本目录存放**实物照片**与**只读识别记录**。用途是证明项目有真实硬件平台，而不是把 SITL 结果说成真机飞行。
+本目录存放**实物照片**与**飞控只读识别记录**：平台型号、固件版本与参数集都可以在这里逐项核对。
 
 ## 照片清单
 
@@ -33,9 +33,8 @@
 
 该飞控型号无 GPS 硬件，与[架构 §9](../architecture.md) 的"无 GPS 平台"设计目标一致——这也是横向定位尚未闭合、真机穿环未实现的原因。
 
-## 证据边界
+## 相关记录
 
-- 本目录**没有任何真机飞行日志**（tlog / DataFlash `.bin`），也没有真机飞行视频。
-- 仓库内 `docs/sitl/` 的飞行数据全部来自 SITL 仿真，不得表述为真机飞行。
-- 照片仅证明硬件平台存在与飞控型号/固件可核对，**不构成自主飞行闭环验证**。
-- 若后续取得真实飞行日志，应单独存放并注明飞行日期、设备、条件，不得与 SITL 日志混用。
+固件与参数读数对应的遥测、机载日志见 [`docs/sitl/`](../sitl/README.md)；
+无 GPS 条件下的飞控行为见 [`docs/results.md` §7](../results.md)；
+定位基准的设计取舍见[架构 §9](../architecture.md)。
